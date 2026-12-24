@@ -2,7 +2,7 @@
 
 Mebo, Arduino Uno'lu okul robotunu Android telefondan ya da web tarayıcısından süren, yüzü olan bir kontrol uygulaması ve robot yazılımıdır.
 
-> 4.0 gerçek robotta çalıştı. 4.1'deki yenilikler sanal Uno ve simülatörde test edildi, gerçek robotta henüz denenmedi.
+> 4.0 gerçek robotta çalıştı. 4.2'deki yenilikler sanal Uno ve simülatörde test edildi, gerçek robotta henüz denenmedi.
 
 ## Kurulum
 
@@ -45,12 +45,15 @@ Robot olmadan denemek için **Simülatörü aç**'a dokun.
 | Acil durdurma | Büyük **DUR** düğmesi |
 | Çarpışma freni | Önde engel varsa ileri gitmez |
 | Canlı Mebo | Evcil hayvan gibi gezer, koklar, oynar, irkilir, uyur, elini burnuna tutunca mırlar |
+| Hiperaktif | Yerinde duramaz: fırlar, döner, zıplar, öter |
 | Modlar | Çizgi izle, engelden kaç, elini takip et, nöbet |
 | Sensör ekranı | Mesafe, çizgi sensörü, motor gücü, radar |
 | Numaralar | Dans, kare, selam, topaç. Telefonu robotun üstüne koyunca dönüşler jiroskopla ölçülür |
 | Makrolar | Sürüşü kaydet ya da blokla program yaz |
 | Mebo | Animasyonlu yüz, dokununca tepki, sesli cevap |
 | Simülatör | Aynı Arduino kodunu sanal robotta çalıştırır |
+
+Komutlar zincirlenebilir: "40 santim geri gel, iki tur at, sonra havla". Son yaptığını "bunun adı fırtına olsun" diyerek öğretebilir, sonra "fırtına" diyerek yaptırabilirsin. Canlı Mebo açıkken **Konuş**'a bir kez basınca mikrofon açık kalır: "hayır, oraya gitme", "geri dön", "aferin".
 
 **Konuş** düğmesiyle örnek komutlar: "ileri git", "sağa dön", "dans et", "çizgiyi izle", "etrafına bak", "nöbet tut", "dur".
 
@@ -65,8 +68,13 @@ Bağlantı susarsa Arduino robotu kendisi durdurur:
 | Eski tek harfli komut | 1 saniye |
 
 - **Çarpışma freni yalnız önü görür.** Yalnız ön mesafe sensörü çalışıyorsa işe yarar. Kapatılabilir.
+- **Arka planda da çalışır.** Uygulamadan çıkınca robot durmaz; bildirimdeki DUR düğmesi durdurur. Ayarlardan kapatılabilir.
 - **Acil dur kilitli kalır.** Devam etmek için kilidi açman gerekir.
 - Robotun üstündeki **D12 butonu** da robotu durdurur. Tekrar basınca kilit açılır.
+
+## Bağlantı sık kopuyorsa
+
+Sol üstteki bağlantı düğmesine dokun, uygulama tuttuğu günlükten tahmini nedeni yazar. En sık neden zayıf pildir: motorlar çekince gerilim düşer, Bluetooth modülü ya da Arduino yeniden başlar. Pilleri yenile, HM-10'u soketine iyice bastır, gerekirse **Pili koru** ayarını aç.
 
 ## Robotun yapamadıkları
 
@@ -110,7 +118,7 @@ Hız 9600 baud.
 
 | Komut | Anlamı |
 |---|---|
-| `?` | Tanış. Cevap: `#I,MEBO,4.1` |
+| `?` | Tanış. Cevap: `#I,MEBO,4.2` |
 | `M,sol,sag` | Motor gücü, -255 ile 255 arası |
 | `D,sol,sag,ms` | Süreli hareket, en çok 1500 ms |
 | `A,mod,guc` | 0 dur, 1 çizgi, 2 kaç, 3 takip |

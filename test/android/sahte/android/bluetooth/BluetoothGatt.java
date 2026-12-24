@@ -26,4 +26,6 @@ public class BluetoothGatt {
     }
     public void disconnect() { }
     public void close() { kapali = true; }
+    public static final int CONNECTION_PRIORITY_BALANCED = 0, CONNECTION_PRIORITY_HIGH = 1;
+    public boolean requestConnectionPriority(int p) { return true; }
 }

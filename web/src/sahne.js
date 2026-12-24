@@ -2,10 +2,12 @@
 import { PIST } from './dunya.js';
 import { robotCiz } from './radar.js';
 export class Sahne {
-  constructor(c, dunya) {
+  constructor(c, dunya, acik) {
+    this.acik = acik;
     this.c = c; this.d = dunya; this.x = c.getContext('2d'); this.tut = null;
     const yer = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left - this.ox) / this.k, (e.clientY - r.top - this.oy) / this.k]; };
     c.addEventListener('pointerdown', (e) => {
+      if (!this.k || !this.acik()) return;
       const [x, y] = yer(e), i = dunya.oda.kutular.findIndex(([a, b, w, h]) => x > a - 6 && y > b - 6 && x < a + w + 6 && y < b + h + 6);
       if (i >= 0) this.tut = { k: dunya.oda.kutular[i], x, y, a: dunya.oda.kutular[i][0], b: dunya.oda.kutular[i][1] };
       else if (Math.hypot(x - dunya.x, y - dunya.y) < 16) this.tut = { robot: true, x, y, a: dunya.x, b: dunya.y };

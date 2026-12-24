@@ -142,6 +142,9 @@ final class SesHatti {
             i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
             i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            // Komutlar kısa: sözün bittiğini uzun uzun bekleme
+            i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 600L);
+            i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 500L);
             tanima.startListening(i);
         } catch (RuntimeException e) { birak(); dinleyici.sozHata("baslamadi"); return; }
         // Bazı servisler hiç geri dönmüyor; mikrofon düğmesi takılı kalmasın

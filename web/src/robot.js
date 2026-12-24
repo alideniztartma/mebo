@@ -23,12 +23,13 @@ export class Robot {
     this.kilit = false;             // acil durdurma isteği (uygulama tarafı)
     this.kilitAc = 0;
     this.sayac = 0; this.durTekrar = 0; this.kuyruk = []; this.yaziyor = false; this.tampon = '';
-    this.ping = null; this.gecikme = null; this.pingNo = 0;
+    this.kare = false; this.ping = null; this.gecikme = null; this.pingNo = 0;
   }
-  async baglan(hat) {
+  /* yokla: kopmadan sonra dönüyoruz; Arduino bu arada kapanıp açılmış mı öğren */
+  async baglan(hat, yokla) {
     this.kapat(true);
     this.sifirla();
-    this.hat = hat;
+    this.hat = hat; this.yokla = !!yokla;
     hat.onVeri = (s) => { if (this.hat === hat) this.gelen(s); };
     hat.onKop = (neden) => { if (this.hat === hat) { const tur = this.tur; this.hat = null; this.sifirla(); this.haber('koptu', { neden, tur }); } };
     this.tur = 'tanisma'; this.basla = Date.now();
@@ -70,7 +71,7 @@ export class Robot {
 
   /* ---- gelen satırlar ---- */
   gelen(s) {
-    this.tampon += s;
+    this.tampon += s; if (s.indexOf('#') >= 0) this.kare = true;   // '#' fabrika yazılımında hiç geçmez: bozuk da gelse bu Mebo
     if (this.tampon.length > 600) this.tampon = this.tampon.slice(-200);
     let i;
     while ((i = this.tampon.search(/[\r\n]/)) >= 0) {
@@ -85,17 +86,18 @@ export class Robot {
   satir(p) {
     const n = p.slice(1).map(Number), simdi = Date.now();
     if (p[0] === 'I') {
-      if (this.tur !== 'mebo') { this.tur = 'mebo'; this.surum = p[2]; this.ayarGonder(); this.haber('hazir'); }
+      if (this.tur !== 'mebo') { this.tur = 'mebo'; this.surum = p[2]; if (this.yokla) { this.komut('M,0,0'); setTimeout(() => this.ayarGonder(), 220); } else this.ayarGonder(); this.haber('hazir'); }
     } else if (p[0] === 'T' && n.length >= 7) {
       if (this.tur !== 'mebo') return;
       const eski = this.d;
       this.d = { cm: n[0], cizgi: n[1], sol: n[2], sag: n[3], mod: n[4], engel: !!(n[5] & 1), acil: !!(n[5] & 2), kenar: !!(n[5] & 8), bozuk: n[6], t: simdi };
+      if (this.d.bozuk !== eski.bozuk && eski.t) this.bozukT = simdi;   // hat bozuyorsa daha sık yinele
       if (this.d.acil && !eski.acil && !this.kilitAc) this.kilit = true;
       if (!this.d.acil && this.kilitAc) this.kilitAc = 0;
       this.haber('veri', this.d);
     } else if (p[0] === 'E') {
       if (n[0] === 1) this.kilit = true;
-      if (n[0] === 8) { this.ayarGonder(); return; }
+      if (n[0] === 8) { this.ayarGonder(); this.haber('sifirlandi'); return; }
       if (n[0] === 7) { this.kilit = false; this.kilitAc = 0; }
       this.haber('olay', n[0]);
     } else if (p[0] === 'G') this.haber('tarama', { adim: n[0], cm: n[1] });
@@ -108,8 +110,8 @@ export class Robot {
     const n = ++this.sayac;
     if (this.tur === 'tanisma' || this.tur === 'temel') {
       const gecen = Date.now() - this.basla;
-      if (this.tur === 'tanisma' && gecen > 2600) { this.tur = 'temel'; this.haber('hazir'); }
-      if (n % (this.tur === 'temel' ? 40 : 8) === 0 && !this.istek) this.komut('?');
+      if (this.tur === 'tanisma' && gecen > (this.kare ? 8000 : 2600)) { this.tur = 'temel'; this.haber('hazir'); }
+      if (n % (this.tur === 'temel' ? 40 : 5) === 0 && !this.istek) this.komut('?');
     }
     if (this.kilit || this.durTekrar > 0) {
       if (n % 2 === 0) {
@@ -120,13 +122,13 @@ export class Robot {
     } else if (this.kilitAc && n % 3 === 0 && this.tur === 'mebo') this.komut('Z');
     if (n % 2 === 0 && !this.kilit) this.surTik(n);
     if (this.tur === 'mebo') {
-      if (n % 5 === 0 && !(this.istek && !this.kilit)) {
+      if (n % 6 === 0 && !(this.istek && !this.kilit)) {
         if (this.ping && Date.now() - this.ping.t > 2000) this.ping = null;
         const no = this.pingNo = (this.pingNo + 1) % 1000;
         if (!this.ping) this.ping = { no, t: Date.now() };
         this.komut('P,' + no);
       }
-      if (n % 40 === 0) this.ayarGonder();      // robot kapanıp açılırsa ayarlar geri gelsin
+      if (n % 100 === 0) this.ayarGonder();      // robot kapanıp açılırsa ayarlar geri gelsin
     }
   }
   surTik(n) {
@@ -139,12 +141,13 @@ export class Robot {
     const degisti = g[0] !== this.gercek[0] || g[1] !== this.gercek[1];
     this.gercek = g;
     if (this.tur === 'temel') { const h = HARF(...g); if (h !== this.harf || n % 8 === 0) this.ham(h, 'M'); this.harf = h; }
-    else if (this.tur === 'mebo') this.komut(`M,${g[0]},${g[1]}`);
+    else if (this.tur === 'mebo' && (degisti || n % 4 === 0 || Date.now() - (this.bozukT || 0) < 5000 || (!g[0] && !g[1]))) this.komut(`M,${this.kis(g[0])},${this.kis(g[1])}`);   // aynıysa 200 ms'de bir: hat boğulmasın
     if (!g[0] && !g[1] && !degisti && ++this.bos >= 3) { this.istek = null; }
     if (g[0] || g[1]) this.bos = 0;
   }
 
   /* ---- arayüzün kullandığı komutlar ---- */
+  kis(v) { const t = this.ayar.pil ? 150 : 255; return Math.max(-t, Math.min(t, v)); }   // pili koru
   hazir() { return !!this.hat && (this.tur === 'mebo' || this.tur === 'temel'); }
   sur(l, r) {
     if (!this.hazir() || this.kilit) return;
@@ -164,9 +167,9 @@ export class Robot {
     this.haber('durum');
   }
   acilKaldir() { this.kilit = false; this.durTekrar = 0; if (this.tur === 'mebo') { this.kilitAc = Date.now(); this.komut('Z'); } this.haber('durum'); }
-  modBasla(m, guc) { if (this.tur !== 'mebo' || this.kilit) return; this.istek = null; this.durTekrar = 0; this.komut(`A,${m},${guc}`); }
+  modBasla(m, guc) { if (this.tur !== 'mebo' || this.kilit) return; this.istek = null; this.durTekrar = 0; this.komut(`A,${m},${this.kis(guc)}`); }
   tara(adim, ms, guc) { if (this.tur !== 'mebo' || this.kilit) return; this.istek = null; this.durTekrar = 0; this.komut(`Q,${adim},${ms},${guc}`); }
-  sureli(l, r, ms) { if (this.tur !== 'mebo' || this.kilit) return; this.istek = null; this.durTekrar = 0; this.komut(`D,${l},${r},${ms}`); }
+  sureli(l, r, ms) { if (this.tur !== 'mebo' || this.kilit) return; this.istek = null; this.durTekrar = 0; this.komut(`D,${this.kis(l)},${this.kis(r)},${ms}`); }
   korna(hz, ms) { if (this.tur === 'mebo') this.komut(`H,${hz},${ms}`); }
   melodi(no) { if (this.tur === 'mebo') this.komut(`N,${no}`); }
   ayarGonder() { const a = this.ayar; if (this.tur === 'mebo') this.komut(`K,${(a.fren ? 1 : 0) + (a.kenar ? 2 : 0)},${a.frenCm},${a.siyah ? 1 : 0},${a.motor},${a.trim}`); }

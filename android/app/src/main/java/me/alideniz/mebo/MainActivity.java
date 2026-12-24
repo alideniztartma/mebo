@@ -79,6 +79,8 @@ public final class MainActivity extends Activity {
         // Yalnız sistemin gönderebildiği korumalı bir yayın
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(btDurumu, f, Context.RECEIVER_EXPORTED);
         else registerReceiver(btDurumu, f);
+        IntentFilter d = new IntentFilter(ArkaServis.DUR);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(durDinle, d, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(durDinle, d);
 
         kok = new FrameLayout(this);
         setContentView(kok);
@@ -90,27 +92,35 @@ public final class MainActivity extends Activity {
         super.onNewIntent(i);
         setIntent(i);
         if (testMi(i)) { testBekliyor = true; testDene(); }
+        if (hataAyiklama() && "arka".equals(i.getStringExtra("test")) && web != null && hat == null) {   // arka planda zamanlayıcılar yaşıyor mu
+            arkaAyarla(true);
+            web.evaluateJavascript("window.meboArkaTest&&window.meboArkaTest()", null);
+        }
     }
     /** İzin penceresi de buraya düşer: robot durur ama bağlantı ve sayfa açık kalır. */
     @Override protected void onPause() {
-        if (hat != null) hat.dur();
+        if (hat != null && !arka) hat.dur();
         super.onPause();
     }
     @Override protected void onStop() {
+        js("gorunum", "false");
         tarama.bitir();
         if (ses.dinliyor()) { ses.birak(); js("sozhata", Mantik.js("arkaplan")); }
-        ses.sus();
+        if (!arka) ses.sus();
         SensorManager m = (SensorManager) getSystemService(SENSOR_SERVICE);
-        if (m != null) m.unregisterListener(jiroDinle);
+        if (m != null && !arka) m.unregisterListener(jiroDinle);
         super.onStop();
     }
     @Override protected void onStart() {
         super.onStart();
+        js("gorunum", "true");
         if (jiroAcik) jiroAc(true);
     }
     @Override protected void onDestroy() {
         kapandi = true;
         unregisterReceiver(btDurumu);
+        unregisterReceiver(durDinle);
+        ArkaServis.kapat(this);
         tarama.bitir();
         hatKapat(true);
         ses.kapat();
@@ -132,11 +142,28 @@ public final class MainActivity extends Activity {
         ui.postDelayed(new Runnable() { @Override public void run() { if (!yanit[0]) { yanit[0] = true; finish(); } } }, 1500);
     }
 
+    /* --------------------------- arka plan ------------------------------- */
+    private boolean arka;
+    /** Arka plan izni açıkken sayfaya "gizlendin" denmez; yoksa zamanlayıcılar saniyede bire düşer ve robot durur. */
+    private final class AcikWebView extends WebView {
+        AcikWebView(Context c) { super(c); }
+        @Override protected void onWindowVisibilityChanged(int g) { if (g == View.VISIBLE || !arka) super.onWindowVisibilityChanged(g); }
+    }
+    private void arkaAyarla(boolean a) {
+        arka = a;
+        if (!a) { ArkaServis.kapat(this); return; }
+        if (Build.VERSION.SDK_INT >= 33 && !var("android.permission.POST_NOTIFICATIONS")) requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 9);
+        ArkaServis.ac(this);
+    }
+    private final BroadcastReceiver durDinle = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { if (hat != null) hat.dur(); js("dur", "null"); }
+    };
+
     /* ------------------------------ sayfa ------------------------------- */
     @SuppressLint({ "SetJavaScriptEnabled", "AddJavascriptInterface" })
     private void sayfaKur() {
         sayfaHazir = false;
-        try { web = new WebView(this); }
+        try { web = new AcikWebView(this); }
         catch (RuntimeException e) {                        // WebView bileşeni kapalı ya da güncelleniyor
             Log.e("Mebo", "WebView açılamadı", e);
             TextView t = new TextView(this);
@@ -252,6 +279,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void dinlemeyiBirak() { ui.post(new Runnable() { @Override public void run() { mikBekliyor = false; ses.birak(); } }); }
         @JavascriptInterface public void konus(final String s) { ui.post(new Runnable() { @Override public void run() { if (!kapandi) ses.konus(s); } }); }
         @JavascriptInterface public void sus() { ui.post(new Runnable() { @Override public void run() { ses.sus(); } }); }
+        @JavascriptInterface public void arka(final boolean a) { ui.post(new Runnable() { @Override public void run() { if (!kapandi) arkaAyarla(a); } }); }
         @JavascriptInterface public void jiro(final boolean ac) { ui.post(new Runnable() { @Override public void run() { if (!kapandi) jiroAc(ac); } }); }
         @JavascriptInterface public void titre(final int ms) { ui.post(new Runnable() { @Override public void run() { titret(ms); } }); }
         @JavascriptInterface public void renk(final String hex) { ui.post(new Runnable() { @Override public void run() {

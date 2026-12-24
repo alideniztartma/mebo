@@ -56,6 +56,17 @@ once="$(adb shell pidof $paket | tr -d '\r')"
 adb shell settings put system user_rotation 1; sleep 4; resim 3
 adb shell settings put system user_rotation 0; sleep 2
 
+# arka planda çalışma: servis açık olmalı, sayfanın 50 ms'lik zamanlayıcısı yavaşlamamalı
+adb shell pm grant $paket android.permission.POST_NOTIFICATIONS 2>/dev/null || true
+adb shell pm grant $paket android.permission.BLUETOOTH_CONNECT 2>/dev/null || true
+adb shell am start -n "$paket/.MainActivity" --es test arka; sleep 1
+adb shell input keyevent KEYCODE_HOME; sleep 3
+adb shell dumpsys activity services $paket | grep -q "isForeground=true" || kal "arka plan servisi çalışmıyor"
+bekle 15 "MEBO ARKA" || kal "arka planda zamanlayıcı durdu"
+tik="$(sayfa | grep -ao 'MEBO ARKA [0-9]*' | tail -1 | grep -o '[0-9]*')"
+[ "$tik" -gt 120 ] || kal "arka planda zamanlayıcı yavaşladı ($tik/180)"
+yaz "GEÇTİ: arka planda çalışıyor ($tik/180 vuruş)"
+
 # arka plana alıp geri dönünce aynı süreç yaşamalı
 adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell am start -W -n "$paket/.MainActivity"; sleep 2

@@ -82,8 +82,8 @@ public final class BleHatTest {
         t.hat.yaz("a"); t.hat.dur(); t.hat.kapat(true); t.ui.ilerlet(1000);
         bak("koptuktan sonra sessiz", "[koptu:menzil]", t.olay.toString());
         t = new Duzen().ac(); t.d.yazmaDurum = 3;
-        for (int i = 0; i < 6; i++) t.hat.yaz("k" + i); t.ui.ilerlet(1000);
-        bak("sürekli yazma hatası", "5 1", t.say("yazildi") + " " + t.say("koptu:yazma"));
+        for (int i = 0; i < 18; i++) { t.hat.yaz("k" + i); t.ui.ilerlet(60); }
+        bak("sürekli yazma hatası", "15 1", t.say("yazildi") + " " + t.say("koptu:yazma"));
         t = new Duzen().ac(); t.d.yanitsiz = true; t.hat.yaz("a"); t.ui.ilerlet(900);
         bak("yanıtsız yazma da haber verir", 1, t.say("yazildi"));
         t = new Duzen().ac(); t.d.yanitsiz = true; t.hat.yaz("ilk"); t.hat.dur();

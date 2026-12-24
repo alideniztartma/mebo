@@ -32,7 +32,7 @@ for (const [h, g, c] of [['F', [200, 200], 'Ileri'], ['B', [-200, -200], 'Geri']
 { const h = ['?', 'M,-120,255', 'D,90,90,300', 'A,1,150', 'Q,12,90,150', 'H,2700,300', 'N,3', 'X', 'Z', 'K,1,20,0,7,-30', 'P,65'].map(cerceve).join(''); ok('Yeni komutlarda F B L R S harfi yok (fabrika yazılımında zararsız)', !/[FBLRS]/.test(h)); }
 
 console.log('Yeni protokol');
-{ const d = yeni(); d.kom('?'); d.ilerle(100); ok('Tanışma', d.ham.includes('#I,MEBO,4.1*')); }
+{ const d = yeni(); d.kom('?'); d.ilerle(100); ok('Tanışma', d.ham.includes('#I,MEBO,4.2*')); }
 { const d = yeni(); d.tut('M,120,-90', 400); ok('M motor gücü', es(d.guc(), [120, -90])); ok('Telemetri 9-11 Hz', Math.abs(d.sat().filter((l) => l[0] === 'T').length - 4) <= 1); }
 { const d = yeni(); d.gonder('#M,200,200*000\n#M,200,2*'); d.ilerle(400); d.gonder('00*111\nM,200,200\n'); d.ilerle(50); ok('Bozuk komut uygulanmaz', es(d.guc(), [0, 0])); d.kom('P,1'); d.ilerle(200); ok('Bozuk satır sayılır', +d.son()[7] >= 2, d.son()[7]); }
 { const d = yeni(); d.gonder('\xff\x00#M,1#'); d.kom('M,100,100'); d.ilerle(50); ok('Parazitten sonra ilk sağlam komut işlenir', es(d.guc(), [100, 100])); }
@@ -90,6 +90,9 @@ for (const y of ['#M,200,20', '#P,1', '#']) { const d = yeni(); d.tut('P,1', 300
 { const d = yeni(); d.tut('P,1', 400); d.kom('A,2,150'); d.ilerle(1500); d.ham = ''; d.kom('P,1'); d.ilerle(100); ok('Otonomda bağlantı susunca sonradan bildirir', d.olaylar().includes(2)); }
 { const d = yeni(); d.tut('P,1', 400); d.kom('A,2,150'); for (let i = 0; i < 20; i++) { d.gonder(cerceve('T,1,2,3')); d.ilerle(100); } ok('Yankılanan telemetri bağlantı sayılmaz', es(d.guc(), [0, 0])); }
 { const d = yeni(); d.tut('M,200,200', 200); d.kom('K,1,20,0,0,20'); d.kom('M,200,200'); d.ilerle(40); ok('Düz gitme ayarı sürerken uygulanır', es(d.guc(), [160, 200])); }
+
+{ const d = yeni(); d.kom('M,220,220'); d.ilerle(3); const a = d.guc()[0]; d.ilerle(30); const b = d.guc()[0]; d.ilerle(80); const c = d.guc()[0]; d.kom('M,0,0'); d.ilerle(3); ok('Yumuşak kalkış, anında duruş', a <= 110 && b > a && b < 220 && c === 220 && d.guc()[0] === 0, [a, b, c, d.guc()[0]].join(' → ')); }
+{ const d = yeni(); d.tut('M,200,200', 200); d.kom('M,-200,-200'); d.ilerle(8); const a = d.guc()[0]; d.ilerle(120); ok('Yön değişirken motoru kısa bırakır', a === 0 && d.guc()[0] === -200, a + ' → ' + d.guc()[0]); }
 
 console.log('Ayarlar');
 { const d = yeni(); d.kom('K,1,20,0,3,0'); d.tut('M,100,150', 200); ok('Motor ters çevirme', es(d.guc(), [-100, -150])); d.kom('K,1,20,0,4,0'); d.tut('M,100,150', 200); ok('Sol/sağ yer değiştirme', es(d.guc(), [150, 100])); d.kom('K,1,20,0,0,10'); d.tut('M,100,150', 200); ok('Düz gitme ayarı', es(d.guc(), [90, 150])); }

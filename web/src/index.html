@@ -19,6 +19,7 @@
     </header>
     <div id="sahne"><button id="yuz" aria-label="Mebo'ya dokun"></button><canvas id="oda" hidden></canvas></div>
     <p id="soz" aria-live="polite"></p>
+    <button id="mik2" class="hap yuvar" aria-label="Konuş" hidden><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
     <div id="simDugme" hidden>
       <button class="hap" id="simGor">Odayı göster</button><button class="hap" id="simPist">Piste koy</button><button class="hap" id="simKopar">Bağlantıyı kopar</button>
     </div>
@@ -64,6 +65,7 @@
       </div>
 
       <div class="sayfa" data-s="numara" hidden>
+        <form id="yazF"><input type="text" id="yazI" placeholder="Mebo’ya komut yaz" aria-label="Komut" maxlength="160" autocomplete="off" enterkeyhint="go"><button type="button" id="yazN">Örnekler</button></form>
         <div id="hazirlar"></div>
         <button class="satir" id="ustte" role="switch" aria-checked="false"><span>Telefon üstümde<small>Telefonun jiroskopu dönüşlerimi ölçer, kare gerçekten kare olur.</small></span><i class="sw"></i></button>
         <div id="programlar"></div>

@@ -1,5 +1,5 @@
 /*
-  MEBO - Okul robotu yazılımı 4.1          Kart: Arduino Uno
+  MEBO - Okul robotu yazılımı 4.2          Kart: Arduino Uno
 
   Robotzade'nin çalışan örnek kodları temel alındı. Pinler, 9600 baud hız,
   motor yönleri, PWM frekansı ve F B L R S harfleri aynıdır.
@@ -18,7 +18,7 @@
     TOPLAM: '#' ile '*' arasındaki karakterlerin XOR'u, 3 haneli ondalık.
     Bozulan satır uygulanmaz. Bu komutların içinde F B L R S harfi hiç geçmez,
     bu yüzden fabrika yazılımına yanlışlıkla gitse bile robot kımıldamaz.
-      ?                          tanış            -> #I,MEBO,4.1
+      ?                          tanış            -> #I,MEBO,4.2
       M,sol,sag                  motor gücü -255..255 (en geç 600 ms'de bir yinele)
       D,sol,sag,ms               süreli hareket, en çok 1500 ms
       A,mod,guc                  0 dur 1 çizgi 2 engelden kaç 3 elini takip et
@@ -43,7 +43,7 @@ const unsigned int OTO_SURE    = 1000;  // ms, otonom modda telefon susarsa dur
 const int  ENGEL_CM  = 20;              // engelden kaçma mesafesi (fabrika değeri)
 const int  TAKIP_CM  = 15;              // takipte elinle arasında tuttuğu mesafe
 const int  TAKIP_UZAK = 50;             // takipte görülen en uzak el
-const unsigned int DONUS_SURE = 250;    // ms, engelde dönüş süresi (fabrika değeri)
+const unsigned int DONUS_SURE = 130;    // ms, engelde ilk dönüş; sonra önü açılana dek döner
 
 // ------------------------------- Pinler ------------------------------
 const uint8_t SOL_GERI = 5, SOL_ILERI = 6, SAG_ILERI = 9, SAG_GERI = 10;
@@ -113,10 +113,13 @@ void motorCifti(uint8_t ileri, uint8_t geri, int v) {
   else if (v < 0) { analogWrite(ileri, 0); analogWrite(geri, -v); }
   else            { analogWrite(ileri, 0); analogWrite(geri, 0); }
 }
-void motorYaz(int sol, int sag) {
-  if (acil) sol = sag = 0;
-  if (sol == gucSol && sag == gucSag) return;
-  gucSol = sol; gucSag = sag;
+// Yumuşak kalkış: motor ilk anda çok akım çeker, pil gerilimi çöker, Bluetooth kopar.
+// Güç 100'den başlayıp hızla artar, yön değişirken kısa bir an bırakılır. Durmak her zaman anında olur.
+int gidenSol = 0, gidenSag = 0;      // şu an pinlerdeki güç
+unsigned long rampaT = 0;
+uint8_t birakSol = 0, birakSag = 0;  // yön değişiminde beklenen adım
+void motorUygula() {
+  int sol = gidenSol, sag = gidenSag;
   if (trim > 0) sol = (long)sol * (100 - trim) / 100;
   if (trim < 0) sag = (long)sag * (100 + trim) / 100;
   if (motorAyar & 4) { int t = sol; sol = sag; sag = t; }
@@ -124,6 +127,30 @@ void motorYaz(int sol, int sag) {
   if (motorAyar & 2) sag = -sag;
   motorCifti(SOL_ILERI, SOL_GERI, sol);
   motorCifti(SAG_ILERI, SAG_GERI, sag);
+}
+int yumusat(int giden, int hedef, uint8_t &birak) {
+  if (!hedef) { birak = 0; return 0; }
+  if (giden && (giden > 0) != (hedef > 0)) { birak = 5; return 0; }
+  if (birak) { birak--; return 0; }
+  int h = abs(hedef), g = max(abs(giden), 92) + 8;
+  if (g > h) g = h;
+  return hedef > 0 ? g : -g;
+}
+void motorIsle(bool hemen) {
+  if (!hemen && (gidenSol == gucSol && gidenSag == gucSag)) return;
+  if (!hemen && gecenMs(rampaT) < 4) return;
+  rampaT = millis();
+  int s = eskiSurus && mod == MANUEL ? gucSol : yumusat(gidenSol, gucSol, birakSol);
+  int r = eskiSurus && mod == MANUEL ? gucSag : yumusat(gidenSag, gucSag, birakSag);
+  if (s == gidenSol && r == gidenSag) return;
+  gidenSol = s; gidenSag = r;
+  motorUygula();
+}
+void motorYaz(int sol, int sag) {
+  if (acil) sol = sag = 0;
+  if (sol == gucSol && sag == gucSag) return;
+  gucSol = sol; gucSag = sag;
+  motorIsle(true);
 }
 void dur() {
   mod = MANUEL;
@@ -355,17 +382,17 @@ void engeldenKac() {
         kacGec(cekil ? K_GERI : K_DON);
       }
       break;
-    case K_GERI: if (gecenMs(kacT) >= 320) kacGec(K_DON); break;
+    case K_GERI: if (gecenMs(kacT) >= 260) kacGec(K_DON); break;
     case K_DON:
-      if (gecenMs(kacT) < DONUS_SURE) break;
+      if (gecenMs(kacT) < (donusSay ? 55 : DONUS_SURE)) break;
       if (!yakin && !kenarVar) { takiliCm = mesafe; takiliT = millis(); kacGec(K_GIT); }
-      else if (++donusSay >= 16) { modBitir(E_SIKISTI); return; }
+      else if (++donusSay >= 70) { modBitir(E_SIKISTI); return; }
       else kacT = millis();
       break;
   }
   if (kacDurum == K_GIT) motorYaz(modGuc, modGuc);
   else if (kacDurum == K_GERI) motorYaz(-modGuc, -modGuc);
-  else motorYaz(kacYon * modGuc, -kacYon * modGuc);
+  else { int g = min(modGuc + 20, 255); motorYaz(kacYon * g, -kacYon * g); }
 }
 
 // Elini takip: 15 cm'de durmaya çalışır; uzaklaşırsan hızlanır, yaklaşırsan geri kaçar.
@@ -496,8 +523,7 @@ void komut(char *s) {
       a[4] = constrain(a[4], -30, 30);
       if (a[4] != trim) {                                  // sürerken de hemen uygula
         trim = a[4];
-        int s = gucSol, r = gucSag;
-        gucSol = 999; motorYaz(s, r);
+        motorUygula();
       }
       if (mesafe == 0 || mesafe > frenCm) engelVar = false;
       break;
@@ -595,7 +621,7 @@ void guvenlik() {
 void gonder() {
   if (bekleyenTanis) {
     yazBasla('I');
-    const char ad[] = ",MEBO,4.1";
+    const char ad[] = ",MEBO,4.2";
     for (uint8_t i = 0; ad[i]; i++) cikis[cikisN++] = ad[i];
     if (yazBitir()) bekleyenTanis = false;
     return;
@@ -661,6 +687,7 @@ void loop() {
     case TAKIP:   takipEt();     break;
     case TARAMA:  tara();        break;
   }
+  motorIsle(false);
   sesIsle();
   gonder();
 }
