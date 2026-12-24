@@ -2,7 +2,7 @@
 
 Mebo, Arduino Uno'lu okul robotunu Android telefondan ya da web tarayıcısından süren, yüzü olan bir kontrol uygulaması ve robot yazılımıdır.
 
-> 4.0 gerçek robotta çalıştı. 4.2'deki yenilikler sanal Uno ve simülatörde test edildi, gerçek robotta henüz denenmedi.
+> 4.3 gerçek robotta çalıştı. 4.4'teki bağlantı düzeltmeleri sanal Uno ve simülatörde test edildi, gerçek robotta henüz denenmedi.
 
 ## Kurulum
 
@@ -74,12 +74,19 @@ Bağlantı susarsa Arduino robotu kendisi durdurur:
 
 ## Bağlantı sık kopuyorsa
 
-Sol üstteki bağlantı düğmesine dokun, uygulama tuttuğu günlükten tahmini nedeni yazar. En sık neden zayıf pildir: motorlar çekince gerilim düşer, Bluetooth modülü ya da Arduino yeniden başlar. Pilleri yenile, HM-10'u soketine iyice bastır, gerekirse **Pili koru** ayarını aç.
+Sol üstteki bağlantı düğmesine dokun, uygulama tuttuğu günlükten tahmini nedeni yazar. Zayıf pilde motorlar çekince gerilim düşer, Bluetooth modülü ya da Arduino yeniden başlar. Pilleri yenile, HM-10'u soketine iyice bastır, gerekirse **Pili koru** ayarını aç.
+
+4.4 ile gelenler:
+
+- Arduino kendi 5V hattını ölçer. Gerilim çökerse motor gücünü kısar, toparlanınca geri verir.
+- Robot dururken daha az veri gönderir.
+- Bağlantı açık görünüp 3 saniye veri gelmezse uygulama kapatıp yeniden bağlanır.
+- Kopmadan önceki gerilim günlüğe yazılır, böylece pil mi modül mü belli olur.
 
 ## Robotun yapamadıkları
 
 - Hızını ve konumunu ölçemez.
-- Pil seviyesini ölçemez.
+- Pil yüzdesini ölçemez. Yalnız 5V hattının çöküp çökmediğini görür.
 - Yanındaki ve arkasındaki engelleri göremez.
 - Servo motoru yoktur.
 - **Radar**, robotun kendi etrafında dönmesiyle yapılır. Açılar tahminidir.
@@ -118,7 +125,7 @@ Hız 9600 baud.
 
 | Komut | Anlamı |
 |---|---|
-| `?` | Tanış. Cevap: `#I,MEBO,4.2` |
+| `?` | Tanış. Cevap: `#I,MEBO,4.4` |
 | `M,sol,sag` | Motor gücü, -255 ile 255 arası |
 | `D,sol,sag,ms` | Süreli hareket, en çok 1500 ms |
 | `A,mod,guc` | 0 dur, 1 çizgi, 2 kaç, 3 takip |
@@ -136,6 +143,7 @@ Robotun gönderdiği satırlar (sonlarında `*TOPLAM` vardır):
 | `#T,cm,cizgi,sol,sag,mod,bayrak,bozuk` | Sensör ve durum bilgisi |
 | `#G,adım,cm` | Tarama ölçümü, `#G,-1,0` bitti |
 | `#E,kod` | Olay |
+| `#V,mV,enaz,tavan` | 5V hattı, son satırdan beri en düşüğü, izin verilen en çok motor gücü |
 
 - `cm`: 0 önü açık, -1 sensör cevap vermiyor.
 - Olay kodları: 1 buton, 2 bağlantı sustu, 3 çizgi yok, 4 sıkıştı, 5 sensör yok, 6 süre bitti, 7 kilit açıldı, 8 ayar iste, 9 elini kaybettim.

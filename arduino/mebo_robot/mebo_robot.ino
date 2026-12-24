@@ -1,5 +1,5 @@
 /*
-  MEBO - Okul robotu yazılımı 4.2          Kart: Arduino Uno
+  MEBO - Okul robotu yazılımı 4.4          Kart: Arduino Uno
 
   Robotzade'nin çalışan örnek kodları temel alındı. Pinler, 9600 baud hız,
   motor yönleri, PWM frekansı ve F B L R S harfleri aynıdır.
@@ -18,7 +18,7 @@
     TOPLAM: '#' ile '*' arasındaki karakterlerin XOR'u, 3 haneli ondalık.
     Bozulan satır uygulanmaz. Bu komutların içinde F B L R S harfi hiç geçmez,
     bu yüzden fabrika yazılımına yanlışlıkla gitse bile robot kımıldamaz.
-      ?                          tanış            -> #I,MEBO,4.2
+      ?                          tanış            -> #I,MEBO,4.4
       M,sol,sag                  motor gücü -255..255 (en geç 600 ms'de bir yinele)
       D,sol,sag,ms               süreli hareket, en çok 1500 ms
       A,mod,guc                  0 dur 1 çizgi 2 engelden kaç 3 elini takip et
@@ -33,6 +33,7 @@
       #T,cm,cizgi,sol,sag,mod,bayrak,bozuk     (cm: 0 önü açık, -1 sensör cevap vermiyor)
       #E,kod    1 buton 2 bağlantı sustu 3 çizgi yok 4 sıkıştı 5 sensör yok 6 süre bitti 7 acil kalktı 8 ayar iste
                  9 elini kaybettim
+      #V,mV,enaz,tavan   5V hattının gerilimi, son satırdan beri en düşüğü, izin verilen en çok güç
 */
 #include <Arduino.h>
 
@@ -76,6 +77,9 @@ bool ayarsiz = true;                 // K komutu henüz gelmedi
 bool oturum = false;                 // uygulama bağlı ve yeni protokolü konuşuyor
 
 // ------------------------------ Gönderme -----------------------------
+// Hat 9600 baud ve HM-10 kopyaları yoğun trafikte takılabiliyor: robot dururken ve hiçbir şey
+// değişmiyorken telemetri seyrekleşir, değişiklik olunca yine en geç 100 ms içinde gider.
+const unsigned int TELE_HIZLI = 100, TELE_SEYREK = 300, GERILIM_SURE = 2000;
 // Robot asla göndermeyi beklemez; yer yoksa sonraki turda dener.
 char cikis[44];
 uint8_t cikisN = 0;
@@ -83,7 +87,9 @@ uint16_t bekleyenOlay = 0;
 bool bekleyenTanis = false, bekleyenPing = false, bekleyenTarama = false;
 int pingNo = 0, taramaNo = 0, taramaCm = 0;
 unsigned int bozuk = 0;
-unsigned long sonTelemetri = 0;
+unsigned long sonTelemetri = 0, sonGerilim = 0;
+int teleCm = -9;
+uint8_t teleDurum = 0;
 
 void yazBasla(char tur) { cikisN = 0; cikis[cikisN++] = '#'; cikis[cikisN++] = tur; }
 void yazSayi(int v) {
@@ -113,9 +119,42 @@ void motorCifti(uint8_t ileri, uint8_t geri, int v) {
   else if (v < 0) { analogWrite(ileri, 0); analogWrite(geri, -v); }
   else            { analogWrite(ileri, 0); analogWrite(geri, 0); }
 }
+int gidenSol = 0, gidenSag = 0;      // şu an pinlerdeki güç
+
+// ------------------------------ Gerilim -------------------------------
+// Uno kendi 5V hattını, içindeki 1.1V referansı ölçerek bulur (ek parça gerekmez, mutlak değer ±%10).
+// Motor kalkınca hat çökerse Bluetooth modülü ya da kart yeniden başlar: bağlantı kopar.
+// Çökme görülünce motor gücü hemen kısılır, hat toparlanınca yavaşça geri verilir.
+const uint8_t TAVAN_ENAZ = 110;      // kısarken inilen en düşük güç (robot hâlâ yürür)
+uint16_t vHam = 0, vBos = 0, vEnCok = 0;   // ADC sonucu x8, süzülmüş; gerilim DÜŞTÜKÇE BÜYÜR
+uint8_t vSay = 0, tavan = 255;
+unsigned long tavanT = 0, motorT = 0;
+
+unsigned int mV(uint16_t ham) { return ham ? 9001800UL / ham : 0; }     // 1.1 V * 1023 * 8
+bool cokuyor() { return vBos && vHam > vBos + vBos / 8; }                 // boştakinden ~%11 düşük (5,0 V -> 4,4 V)
+void gerilimIsle() {
+  if (ADCSRA & _BV(ADSC)) return;
+  uint16_t a = ADC;
+  ADCSRA |= _BV(ADSC);
+  if (vSay < 200) { vSay++; vHam = a << 3; return; }        // referans otursun
+  vHam += a - (vHam >> 3);
+  if (vHam > vEnCok) vEnCok = vHam;
+  if (gidenSol || gidenSag) motorT = millis();
+  else if (!vBos) vBos = vHam;
+  else if (gecenMs(motorT) > 400) {                         // boştaki değeri yavaşça izle
+    if (vHam > vBos) vBos++; else if (vHam < vBos) vBos--;
+  }
+  if (cokuyor()) {
+    if (gecenMs(tavanT) >= 3) {                             // önce şu anki güce in, sonra kıs
+      int g = max(abs(gidenSol), abs(gidenSag));
+      if (g && g < tavan) tavan = g;
+      tavanT = millis(); tavan = tavan > TAVAN_ENAZ + 12 ? tavan - 12 : TAVAN_ENAZ;
+    }
+  } else if (tavan < 255 && gecenMs(tavanT) >= 25) { tavanT = millis(); tavan++; }
+}
+
 // Yumuşak kalkış: motor ilk anda çok akım çeker, pil gerilimi çöker, Bluetooth kopar.
 // Güç 100'den başlayıp hızla artar, yön değişirken kısa bir an bırakılır. Durmak her zaman anında olur.
-int gidenSol = 0, gidenSag = 0;      // şu an pinlerdeki güç
 unsigned long rampaT = 0;
 uint8_t birakSol = 0, birakSag = 0;  // yön değişiminde beklenen adım
 void motorUygula() {
@@ -130,14 +169,14 @@ void motorUygula() {
 }
 int yumusat(int giden, int hedef, uint8_t &birak) {
   if (!hedef) { birak = 0; return 0; }
-  if (giden && (giden > 0) != (hedef > 0)) { birak = 5; return 0; }
+  if (giden && (giden > 0) != (hedef > 0)) { birak = 10; return 0; }
   if (birak) { birak--; return 0; }
-  int h = abs(hedef), g = max(abs(giden), 92) + 8;
+  int h = min(abs(hedef), (int)tavan), g = max(abs(giden), 92) + 8;
   if (g > h) g = h;
   return hedef > 0 ? g : -g;
 }
 void motorIsle(bool hemen) {
-  if (!hemen && (gidenSol == gucSol && gidenSag == gucSag)) return;
+  if (!hemen && gidenSol == gucSol && gidenSag == gucSag && tavan == 255) return;
   if (!hemen && gecenMs(rampaT) < 4) return;
   rampaT = millis();
   int s = eskiSurus && mod == MANUEL ? gucSol : yumusat(gidenSol, gucSol, birakSol);
@@ -621,7 +660,7 @@ void guvenlik() {
 void gonder() {
   if (bekleyenTanis) {
     yazBasla('I');
-    const char ad[] = ",MEBO,4.2";
+    const char ad[] = ",MEBO,4.4";
     for (uint8_t i = 0; ad[i]; i++) cikis[cikisN++] = ad[i];
     if (yazBitir()) bekleyenTanis = false;
     return;
@@ -639,12 +678,19 @@ void gonder() {
     return;
   }
   if (bekleyenPing) { yazBasla('O'); yazSayi(pingNo); if (yazBitir()) bekleyenPing = false; return; }
-  if (gecenMs(sonTelemetri) < 100) return;
+  unsigned long g = gecenMs(sonTelemetri);
+  if (g < TELE_HIZLI) return;
+  if (gecenMs(sonGerilim) >= (tavan < 255 ? 500 : GERILIM_SURE)) {
+    yazBasla('V'); yazSayi(mV(vHam)); yazSayi(mV(vEnCok)); yazSayi(tavan);
+    if (yazBitir()) { sonGerilim = millis(); vEnCok = vHam; }
+    return;
+  }
+  uint8_t c = cizgiOku(), b = (frenAcik && engelVar ? 1 : 0) | (acil ? 2 : 0) | (frenAcik ? 4 : 0) | (kenarVar ? 8 : 0);
+  uint8_t durum = c | b << 3;
+  if (g < TELE_SEYREK && !gucSol && !gucSag && mod == MANUEL && durum == teleDurum && abs(mesafe - teleCm) <= 1) return;
   yazBasla('T');
-  yazSayi(mesafe); yazSayi(cizgiOku()); yazSayi(gucSol); yazSayi(gucSag); yazSayi(mod);
-  yazSayi((frenAcik && engelVar ? 1 : 0) | (acil ? 2 : 0) | (frenAcik ? 4 : 0) | (kenarVar ? 8 : 0));
-  yazSayi(bozuk % 1000);
-  if (yazBitir()) sonTelemetri = millis();
+  yazSayi(mesafe); yazSayi(c); yazSayi(gucSol); yazSayi(gucSag); yazSayi(mod); yazSayi(b); yazSayi(bozuk % 1000);
+  if (yazBitir()) { sonTelemetri = millis(); teleCm = mesafe; teleDurum = durum; }
 }
 
 void setup() {
@@ -666,12 +712,16 @@ void setup() {
   PCICR |= _BV(PCIE2);                                    // D7 (ECHO) kesmesi
   PCMSK2 |= _BV(PCINT23);
 
+  ADMUX = _BV(REFS0) | 14;                                // referans AVcc, ölçülen: içerideki 1.1 V
+  ADCSRA = _BV(ADEN) | _BV(ADSC) | 7;
+
   Serial.begin(9600);
   melodi(0);
 }
 
 void loop() {
   dinle();
+  gerilimIsle();
   sonarIsle();
   kenarBak();
   butonIsle();

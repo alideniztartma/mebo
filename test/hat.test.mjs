@@ -21,5 +21,12 @@ async function dene(kayip, bozuk, gecikme) {
   await bekle(400); r.sur(120, -120); await bekle(400); r.kapat(); const k = await bek(() => !g(), 1500); ok(ad + 'bağlantıyı kapatınca durur', k >= 0 && k < 700, k + ' ms');
   clearInterval(t); clearInterval(r.zaman);
 }
+{ // modül kapanıp açılınca GATT açık görünür ama veri gelmez: uygulama beklemeden kopmuş saymalı
+  const d = new Dunya(modul), r = new Robot({ fren: true, frenCm: 20, siyah: false, motor: 0, trim: 0 }); let kapandi = false, kop = null;
+  const hat = { yaz: async (s) => { d.gonder(s); await bekle(4); }, kapat() { kapandi = true; } }; d.onVeri = (s) => hat.onVeri && hat.onVeri(s);
+  const t = setInterval(() => d.ilerle(10), 10); r.on('koptu', (k) => { kop = k; });
+  await r.baglan(hat); await bekle(5000); ok('sağlam hatta kendiliğinden kopmaz', !kop && r.tur === 'mebo'); ok('gerilim okunur', r.volt && Math.abs(r.volt.mv - 5000) < 100, r.volt && r.volt.mv);
+  d.bagli = false; const b = Date.now(); while (!kop && Date.now() - b < 6000) await bekle(20); ok('susan bağlantı kapatılır', kop && kop.neden === 'sustu' && kapandi, Date.now() - b + ' ms'); ok('kopmadan önceki gerilim saklanır', kop && kop.volt && kop.volt.tavan === 255);
+  clearInterval(t); clearInterval(r.zaman); }
 await dene(0, 0, 20); await dene(0.01, 0.01, 60); await dene(0.03, 0.02, 120);
 console.log(kaldi ? kaldi + ' kaldı' : 'hepsi geçti'); process.exit(kaldi ? 1 : 0);

@@ -1,6 +1,6 @@
 // Robot yazılımının kendisi: aynı .ino dosyası, ayrı kopya değil.
 #include "Arduino.h"
-uint8_t TCCR0B = 3, TCCR1B = 3, PCICR = 0, PCMSK2 = 0, simPin[20];
+uint8_t TCCR0B = 3, TCCR1B = 3, PCICR = 0, PCMSK2 = 0, simPin[20], ADMUX = 0, ADCSRA = 0; int simMv = 5000;
 uint32_t simUs = 0; double simMsRaw = 0;
 static int pwm[20]; static int hz = 0;
 static char rx[256], tx[512]; static int rxA = 0, rxB = 0, txN = 0; static double txDolu = 0;
@@ -25,8 +25,10 @@ DISA void basla() { for (int i = 0; i < 20; i++) { simPin[i] = i == 12 || i >= 1
 DISA void ilerle(int us) {
   simMsRaw += us / 1000.0; simUs += us;
   txDolu -= us / 1041.7; if (txDolu < 0) txDolu = 0;   // 9600 baud
+  static int adcUs = 0; adcUs += us; if (adcUs >= 104) { adcUs = 0; ADCSRA &= ~_BV(ADSC); }   // çevrim 104 us
   loop();
 }
+DISA void gerilim(int mv) { simMv = mv; }
 DISA void bayt(int c) { rx[rxB] = c; rxB = (rxB + 1) & 255; }
 DISA char *txAdres() { return tx; }
 DISA int txAl() { int n = txN; txN = 0; return n; }

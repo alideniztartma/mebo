@@ -3,6 +3,7 @@
 import { cerceve, TOPLAM } from './dunya.js';
 
 export const MOD = { ELLE: 0, CIZGI: 1, KACIS: 2, TAKIP: 3, TARAMA: 4, SURELI: 5 };
+const SUSMA = 3000;                 // ms, hat açık görünüp hiç veri gelmiyorsa bağlantı ölmüştür
 const HARF = (l, r) => (!l && !r ? 'S' : l + r > 80 ? 'F' : l + r < -80 ? 'B' : l > r ? 'R' : 'L');
 
 export class Robot {
@@ -23,6 +24,8 @@ export class Robot {
     this.kilit = false;             // acil durdurma isteği (uygulama tarafı)
     this.kilitAc = 0;
     this.sayac = 0; this.durTekrar = 0; this.kuyruk = []; this.yaziyor = false; this.tampon = '';
+    this.volt = null;               // {mv, enAz, tavan, t}: Uno'nun ölçtüğü 5V hattı (4.4+)
+    this.sonVeri = Date.now(); this.sonTik = Date.now();
     this.kare = false; this.ping = null; this.gecikme = null; this.pingNo = 0;
   }
   /* yokla: kopmadan sonra dönüyoruz; Arduino bu arada kapanıp açılmış mı öğren */
@@ -31,12 +34,13 @@ export class Robot {
     this.sifirla();
     this.hat = hat; this.yokla = !!yokla;
     hat.onVeri = (s) => { if (this.hat === hat) this.gelen(s); };
-    hat.onKop = (neden) => { if (this.hat === hat) { const tur = this.tur; this.hat = null; this.sifirla(); this.haber('koptu', { neden, tur }); } };
+    hat.onKop = (neden) => { if (this.hat === hat) { this.koptu(neden); } };
     this.tur = 'tanisma'; this.basla = Date.now();
     this.ham('S');                  // robot önceki bağlantıdan hareketli kalmasın
     this.komut('?');
     this.haber('durum');
   }
+  koptu(neden) { const tur = this.tur, volt = this.volt; this.hat = null; this.sifirla(); this.haber('koptu', { neden, tur, volt }); }
   kapat(sessiz) {
     const h = this.hat; if (!h) return;
     this.kuyruk = []; this.hat = null;
@@ -71,7 +75,7 @@ export class Robot {
 
   /* ---- gelen satırlar ---- */
   gelen(s) {
-    this.tampon += s; if (s.indexOf('#') >= 0) this.kare = true;   // '#' fabrika yazılımında hiç geçmez: bozuk da gelse bu Mebo
+    this.sonVeri = Date.now(); this.tampon += s; if (s.indexOf('#') >= 0) this.kare = true;   // '#' fabrika yazılımında hiç geçmez: bozuk da gelse bu Mebo
     if (this.tampon.length > 600) this.tampon = this.tampon.slice(-200);
     let i;
     while ((i = this.tampon.search(/[\r\n]/)) >= 0) {
@@ -100,14 +104,19 @@ export class Robot {
       if (n[0] === 8) { this.ayarGonder(); this.haber('sifirlandi'); return; }
       if (n[0] === 7) { this.kilit = false; this.kilitAc = 0; }
       this.haber('olay', n[0]);
-    } else if (p[0] === 'G') this.haber('tarama', { adim: n[0], cm: n[1] });
+    } else if (p[0] === 'V' && n.length >= 3) { this.volt = { mv: n[0], enAz: n[1], tavan: n[2], t: simdi }; this.haber('volt', this.volt); }
+    else if (p[0] === 'G') this.haber('tarama', { adim: n[0], cm: n[1] });
     else if (p[0] === 'O' && this.ping && n[0] === this.ping.no) { this.gecikme = simdi - this.ping.t; this.ping = null; }
   }
 
   /* ---- 50 ms'de bir ---- */
   tik() {
     if (!this.hat) return;
-    const n = ++this.sayac;
+    const n = ++this.sayac, s = Date.now();
+    if (s - this.sonTik > 1000) this.sonVeri = s;    // telefon uyumuştu: bekleyen veriler gelsin
+    this.sonTik = s;
+    // Modül kapanıp açılınca telefon bunu 5-20 saniye fark etmez; beklemeden kapatıp yeniden bağlan
+    if (this.tur === 'mebo' && s - this.sonVeri > SUSMA) { const h = this.hat; this.koptu('sustu'); h.kapat(); return; }
     if (this.tur === 'tanisma' || this.tur === 'temel') {
       const gecen = Date.now() - this.basla;
       if (this.tur === 'tanisma' && gecen > (this.kare ? 8000 : 2600)) { this.tur = 'temel'; this.haber('hazir'); }

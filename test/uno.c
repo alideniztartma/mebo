@@ -38,7 +38,7 @@ static void kayit(char *b) { uint8_t *d = avr->data; sprintf(b, "T0 %02x/%02x %d
 static void ok(const char *ad, int s, const char *b) { s ? gecti++ : kaldi++; printf("  %s %s  (%s)\n", s ? "✓" : "✗", ad, b); }
 int main(int c, char **v) {
   elf_firmware_t f; memset(&f, 0, sizeof f); if (elf_read_firmware(v[1], &f)) return 1;
-  avr = avr_make_mcu_by_name("atmega328p"); avr_init(avr); avr->frequency = f.frequency = 16000000; avr_load_firmware(avr, &f); avr->log = 0;
+  avr = avr_make_mcu_by_name("atmega328p"); avr_init(avr); avr->frequency = f.frequency = 16000000; avr_load_firmware(avr, &f); avr->log = 0; avr->vcc = avr->avcc = 5000;
   uint32_t fl = 0; avr_ioctl(avr, AVR_IOCTL_UART_GET_FLAGS('0'), &fl); fl &= ~AVR_UART_FLAG_STDIO; fl &= ~AVR_UART_FLAG_POLL_SLEEP; avr_ioctl(avr, AVR_IOCTL_UART_SET_FLAGS('0'), &fl);
   rx = avr_io_getirq(avr, AVR_IOCTL_UART_GETIRQ('0'), UART_IRQ_INPUT);
   avr_irq_register_notify(avr_io_getirq(avr, AVR_IOCTL_UART_GETIRQ('0'), UART_IRQ_OUTPUT), uout, 0);
@@ -54,7 +54,7 @@ int main(int c, char **v) {
   ok("F: ileri, güç 200", abs(d6 - 200) < 4 && abs(d9 - 200) < 4 && !d5 && !d10 && !strncmp(out, "Ileri\r\n", 7), b);
   sprintf(b, "D6 %.0f Hz, Timer1 bölücü %d", 16e6 / per[6], avr->data[0x81] & 7); ok("PWM frekansı fabrikayla aynı", abs((int)(16e6 / per[6]) - 7812) < 80 && (avr->data[0x81] & 7) == 2, b);
   avr_cycle_count_t t0 = avr->cycle; snd("F"); run(30); while ((lvl[6] || avr->cycle - rise[6] < US(400)) && avr->cycle - t0 < US(3000000)) run(1); sprintf(b, "%.0f ms", (avr->cycle - t0) / 16000.0); ok("F sonrası sessizlikte gerçek 1 sn'de durur", (avr->cycle - t0) / 16000.0 > 950 && (avr->cycle - t0) / 16000.0 < 1080, b);
-  kom("K,1,20,0,0,0"); on = 0; kom("?"); run(100); ok("Tanışma cevabı", strstr(out, "#I,MEBO,4.2*") != 0, "9600 baud");
+  kom("K,1,20,0,0,0"); on = 0; kom("?"); run(100); ok("Tanışma cevabı", strstr(out, "#I,MEBO,4.4*") != 0, "9600 baud");
   int hepsi = 1; char say[200] = ""; for (int k = 0; k < 4; k++) { int cm[] = {5, 20, 75, 200}; echoCm = cm[k]; on = 0; tut("P,1", 700); char *t = 0, *q = out; while ((q = strstr(q, "#T,"))) { t = q; q++; } int g = t ? atoi(t + 3) : -9; sprintf(say + strlen(say), "%d→%d ", echoCm, g); if (abs(g - echoCm) > 1) hepsi = 0; } ok("Mesafe ölçümü (cm)", hepsi, say);
   echoCm = 100; tut("P,1", 400); on = 0; tut("M,200,-120", 500); d6 = duty(6); d10 = (avr->data[0x80] & 0x20) ? avr->data[0x8a] : 0; sprintf(b, "D6=%d D10=%d", d6, d10); ok("M ile ayrı motor gücü", abs(d6 - 200) < 4 && abs(d10 - 120) < 4, b);
   t0 = avr->cycle; run(200); while ((lvl[6] || avr->cycle - rise[6] < US(400)) && avr->cycle - t0 < US(3000000)) run(1); sprintf(b, "%.0f ms", (avr->cycle - t0) / 16000.0); ok("Bağlantı kopunca durur", (avr->cycle - t0) / 16000.0 < 640, b);
@@ -63,5 +63,8 @@ int main(int c, char **v) {
   echoCm = 100; tut("P,1", 400); kom("X"); run(60); tut("M,200,200", 200); d6 = duty(6); sprintf(b, "D6=%d", d6); ok("Acil dur kilidi", d6 == 0, b); kom("Z"); run(50);
   tut("P,1", 200); kom("H,2700,400"); run(150); sprintf(b, "%.0f Hz", 16e6 / per[13]); ok("Korna", abs((int)(16e6 / per[13]) - 2700) < 30, b);
   int sat = 0, boz = 0; on = 0; tut("M,150,150", 5000); for (char *q = strtok(out, "\n"); q; q = strtok(0, "\n")) { char *y = strchr(q, '*'); if (q[0] != '#' || !y) { boz++; continue; } int x = 0; for (char *z = q + 1; z < y; z++) x ^= *z; if (atoi(y + 1) != x) boz++; sat++; } sprintf(b, "5 sn'de %d satır, %d bozuk", sat, boz); ok("Kesintisiz telemetri", sat > 40 && boz <= 1, b);
+  on = 0; tut("P,1", 2500); char *vv = strstr(out, "#V,"); int mv = vv ? atoi(vv + 3) : 0; sprintf(b, "%d mV", mv); ok("Kendi 5V hattını ölçer", abs(mv - 5000) < 150, b);
+  tut("M,220,220", 400); d6 = duty(6); sprintf(b, "D6=%d", d6); ok("Gerilim sağlamken tam güç", abs(d6 - 220) < 4, b);
+  avr->avcc = 4200; tut("M,220,220", 400); d6 = duty(6); sprintf(b, "4,2 V'ta D6=%d", d6); ok("Gerilim çökünce gücü kısar", d6 >= 100 && d6 < 125, b);
   printf("%d geçti, %d kaldı\n", gecti, kaldi); return kaldi != 0;
 }

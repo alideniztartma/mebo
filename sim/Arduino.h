@@ -17,6 +17,9 @@ typedef unsigned int uint32_t; typedef unsigned long size_t;
 #define PD7 7
 #define PCIE2 2
 #define PCINT23 7
+#define REFS0 6
+#define ADSC 6
+#define ADEN 7
 #define min(a, b) ((a) < (b) ? (a) : (b))
 #define max(a, b) ((a) > (b) ? (a) : (b))
 #define abs(x) ((x) > 0 ? (x) : -(x))
@@ -25,6 +28,9 @@ typedef unsigned int uint32_t; typedef unsigned long size_t;
 #define pgm_read_byte(p) (*(const uint8_t *)(p))
 #define memcpy_P(d, s, n) __builtin_memcpy(d, s, n)
 class __FlashStringHelper;
+// 1.1 V referansın ölçümü: simMv sanal 5V hattının gerilimi
+extern uint8_t ADMUX, ADCSRA; extern int simMv;
+#define ADC (ADCSRA &= ~_BV(ADSC), (uint16_t)(1125300 / simMv))
 extern uint8_t TCCR0B, TCCR1B, PCICR, PCMSK2, simPin[20];
 #define PIND ((simPin[7] ? 0x80 : 0))
 extern uint32_t simUs;

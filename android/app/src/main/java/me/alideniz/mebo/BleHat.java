@@ -43,8 +43,6 @@ final class BleHat {
     // Yazılım yarım kalmış bir çerçeveyi 150 ms sonra bırakır; ikinci S ondan sonra gitsin ki kesin işlensin
     private static final int IKINCI_DUR_MS = 180;
 
-    private static boolean sakin;
-
     private final Context ctx;
     private final Handler ui;
     private final BluetoothDevice cihaz;
@@ -100,8 +98,8 @@ final class BleHat {
     private void baglantiDegisti(int durum, int yeni) {
         if (yeni == BluetoothProfile.STATE_CONNECTED && durum == BluetoothGatt.GATT_SUCCESS) {
             final int n = nesil;
-            // Sık bağlantı aralığı: kaçan paket çabuk yinelenir. Bu telefonda kopma oluyorsa bir sonrakinde dengeli denenir.
-            try { gatt.requestConnectionPriority(sakin ? BluetoothGatt.CONNECTION_PRIORITY_BALANCED : BluetoothGatt.CONNECTION_PRIORITY_HIGH); } catch (RuntimeException e) { /* şart değil */ }
+            // Bağlantı aralığı bilerek istenmez: tam servis keşfi sürerken gelen aralık değişikliği HM-10 kopyalarını
+            // koparabiliyor, sık aralık da zayıf pilde modülü yoruyor. Android'in kendi değeri sürüşe yetiyor.
             ui.postDelayed(new Runnable() { @Override public void run() {
                 if (n != nesil || gatt == null) return;
                 boolean ok = false;
@@ -239,7 +237,6 @@ final class BleHat {
     /* ------------------------------ kapanma ------------------------------- */
     private void kop(String neden) {
         if (bitti) return;
-        if (acik && !kapaniyor) sakin = !sakin;
         boolean sessiz = kapaniyor;
         bitir();
         if (!sessiz) dinleyici.koptu(this, neden);
