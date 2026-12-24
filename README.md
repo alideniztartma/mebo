@@ -79,7 +79,6 @@ Sol üstteki bağlantı düğmesine dokun, uygulama tuttuğu günlükten tahmini
 4.4 ile gelenler:
 
 - Arduino kendi 5V hattını ölçer. Gerilim çökerse motor gücünü kısar, toparlanınca geri verir.
-- Robot dururken daha az veri gönderir.
 - Bağlantı açık görünüp 3 saniye veri gelmezse uygulama kapatıp yeniden bağlanır.
 - Kopmadan önceki gerilim günlüğe yazılır, böylece pil mi modül mü belli olur.
 

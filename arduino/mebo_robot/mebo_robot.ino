@@ -77,9 +77,7 @@ bool ayarsiz = true;                 // K komutu henüz gelmedi
 bool oturum = false;                 // uygulama bağlı ve yeni protokolü konuşuyor
 
 // ------------------------------ Gönderme -----------------------------
-// Hat 9600 baud ve HM-10 kopyaları yoğun trafikte takılabiliyor: robot dururken ve hiçbir şey
-// değişmiyorken telemetri seyrekleşir, değişiklik olunca yine en geç 100 ms içinde gider.
-const unsigned int TELE_HIZLI = 100, TELE_SEYREK = 300, GERILIM_SURE = 2000;
+const unsigned int TELE_SURE = 100, GERILIM_SURE = 2000;   // uygulamanın algısı saniyede 10 ölçüme göre yazıldı
 // Robot asla göndermeyi beklemez; yer yoksa sonraki turda dener.
 char cikis[44];
 uint8_t cikisN = 0;
@@ -88,8 +86,6 @@ bool bekleyenTanis = false, bekleyenPing = false, bekleyenTarama = false;
 int pingNo = 0, taramaNo = 0, taramaCm = 0;
 unsigned int bozuk = 0;
 unsigned long sonTelemetri = 0, sonGerilim = 0;
-int teleCm = -9;
-uint8_t teleDurum = 0;
 
 void yazBasla(char tur) { cikisN = 0; cikis[cikisN++] = '#'; cikis[cikisN++] = tur; }
 void yazSayi(int v) {
@@ -678,19 +674,17 @@ void gonder() {
     return;
   }
   if (bekleyenPing) { yazBasla('O'); yazSayi(pingNo); if (yazBitir()) bekleyenPing = false; return; }
-  unsigned long g = gecenMs(sonTelemetri);
-  if (g < TELE_HIZLI) return;
+  if (gecenMs(sonTelemetri) < TELE_SURE) return;
   if (gecenMs(sonGerilim) >= (tavan < 255 ? 500 : GERILIM_SURE)) {
     yazBasla('V'); yazSayi(mV(vHam)); yazSayi(mV(vEnCok)); yazSayi(tavan);
     if (yazBitir()) { sonGerilim = millis(); vEnCok = vHam; }
     return;
   }
-  uint8_t c = cizgiOku(), b = (frenAcik && engelVar ? 1 : 0) | (acil ? 2 : 0) | (frenAcik ? 4 : 0) | (kenarVar ? 8 : 0);
-  uint8_t durum = c | b << 3;
-  if (g < TELE_SEYREK && !gucSol && !gucSag && mod == MANUEL && durum == teleDurum && abs(mesafe - teleCm) <= 1) return;
   yazBasla('T');
-  yazSayi(mesafe); yazSayi(c); yazSayi(gucSol); yazSayi(gucSag); yazSayi(mod); yazSayi(b); yazSayi(bozuk % 1000);
-  if (yazBitir()) { sonTelemetri = millis(); teleCm = mesafe; teleDurum = durum; }
+  yazSayi(mesafe); yazSayi(cizgiOku()); yazSayi(gucSol); yazSayi(gucSag); yazSayi(mod);
+  yazSayi((frenAcik && engelVar ? 1 : 0) | (acil ? 2 : 0) | (frenAcik ? 4 : 0) | (kenarVar ? 8 : 0));
+  yazSayi(bozuk % 1000);
+  if (yazBitir()) sonTelemetri = millis();
 }
 
 void setup() {
