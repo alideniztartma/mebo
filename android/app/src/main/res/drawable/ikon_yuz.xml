@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mebo'nun yüzü (uyarlanır ikonun ön katmanı) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M25,49a14,14 0 1,0 28,0a14,14 0 1,0 -28,0z" android:fillColor="#17223B" />
+    <path android:pathData="M29.5,49a9.5,9.5 0 1,0 19.0,0a9.5,9.5 0 1,0 -19.0,0z" android:fillColor="#FFFFFF" />
+    <path android:pathData="M34.5,50a5.5,5.5 0 1,0 11.0,0a5.5,5.5 0 1,0 -11.0,0z" android:fillColor="#17223B" />
+    <path android:pathData="M40,47.5a2,2 0 1,0 4,0a2,2 0 1,0 -4,0z" android:fillColor="#FFFFFF" />
+    <path android:pathData="M55,49a14,14 0 1,0 28,0a14,14 0 1,0 -28,0z" android:fillColor="#17223B" />
+    <path android:pathData="M59.5,49a9.5,9.5 0 1,0 19.0,0a9.5,9.5 0 1,0 -19.0,0z" android:fillColor="#FFFFFF" />
+    <path android:pathData="M62.5,50a5.5,5.5 0 1,0 11.0,0a5.5,5.5 0 1,0 -11.0,0z" android:fillColor="#17223B" />
+    <path android:pathData="M68,47.5a2,2 0 1,0 4,0a2,2 0 1,0 -4,0z" android:fillColor="#FFFFFF" />
+    <path android:pathData="M51.5,61h5a2.5,2.5 0 0,1 0,5h-5a2.5,2.5 0 0,1 0,-5z" android:fillColor="#17223B" />
+    <path android:pathData="M43.5,70.5Q54,81 64.5,70.5" android:strokeColor="#17223B" android:strokeWidth="4" android:strokeLineCap="round" />
+</vector>

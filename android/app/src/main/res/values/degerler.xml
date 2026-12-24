@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="uygulama">Mebo</string>
+    <color name="zemin">#AEBBD0</color>
+    <color name="gezinme">#FFFFFF</color>
+    <color name="sari">#FFC629</color>
+    <color name="lacivert">#17223B</color>
+
+    <style name="MeboTemel" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/zemin</item>
+        <item name="android:statusBarColor">@color/zemin</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <!-- Android 8.0 ve altında gezinme simgeleri hep beyazdır; beyaz çubukta kaybolmasınlar -->
+        <item name="android:navigationBarColor">@color/lacivert</item>
+        <item name="android:colorAccent">@color/lacivert</item>
+    </style>
+    <style name="Mebo" parent="@style/MeboTemel" />
+</resources>

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#AEBBD0">
+<title>Mebo</title>
+<style>/*STIL*/</style>
+</head>
+<body>
+<div id="uyg" data-ruh="uyku" data-sekme="basla">
+  <section id="alan" aria-label="Mebo">
+    <div id="boya"></div>
+    <header>
+      <button id="bag" class="hap"><i></i><span>Bağlı değil</span></button>
+      <span class="bosluk"></span>
+      <div id="cm" hidden></div>
+      <button id="ayarAc" class="hap yuvar" aria-label="Ayarlar"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+    </header>
+    <div id="sahne"><button id="yuz" aria-label="Mebo'ya dokun"></button><canvas id="oda" hidden></canvas></div>
+    <p id="soz" aria-live="polite"></p>
+    <div id="simDugme" hidden>
+      <button class="hap" id="simGor">Odayı göster</button><button class="hap" id="simPist">Piste koy</button><button class="hap" id="simKopar">Bağlantıyı kopar</button>
+    </div>
+  </section>
+
+  <section id="panel">
+    <div id="icerik">
+      <div class="sayfa" data-s="basla">
+        <button class="buyuk ana" id="baglan">Robota bağlan</button>
+        <button class="buyuk" id="simAc">Simülatörü aç</button>
+        <p class="ipucu" id="baslaNot">Robotun anahtarını ve telefonun Bluetooth’unu aç.</p>
+      </div>
+
+      <div class="sayfa" data-s="sur" hidden>
+        <label class="kaydir" id="hizKutu"><input type="range" id="hiz" min="35" max="100" step="5" aria-label="Hız"><span class="dolu"></span><b>Hız</b><em></em></label>
+        <div id="surus">
+          <div class="yan">
+            <button class="dugme" id="korna"><svg viewBox="0 0 24 24"><path d="M4 10v4h3l6 4V6L7 10zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg>Korna</button>
+            <button class="dugme" id="mik"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>Konuş</button>
+          </div>
+          <div id="kol" role="application" aria-label="Sürüş kolu. Klavyede ok tuşları."><div id="kolIz"></div><div id="topuz"></div><span id="kolYazi"></span></div>
+          <div class="yan">
+            <button class="dugme anahtar" id="frenD" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg>Fren</button>
+            <button class="dugme anahtar" id="egD" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="8" y="4" width="8" height="16" rx="2" transform="rotate(24 12 12)"/><path d="M3 15c0 2 1 4 2.5 5M21 9c0-2-1-4-2.5-5"/></svg>Eğ</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sayfa" data-s="mod" hidden>
+        <div id="modlar"></div>
+        <label class="kaydir" id="gucKutu"><input type="range" id="guc" min="80" max="220" step="10" aria-label="Mod gücü"><span class="dolu"></span><b>Mod gücü</b><em></em></label>
+        <div class="ikili" id="pist" role="radiogroup" aria-label="Pist"><button data-v="0" role="radio">Siyah zemin, beyaz çizgi</button><button data-v="1" role="radio">Beyaz zemin, siyah çizgi</button></div>
+      </div>
+
+      <div class="sayfa" data-s="sensor" hidden>
+        <canvas id="radar"></canvas>
+        <button class="buyuk ana" id="tara">Etrafı tara</button>
+        <div class="olcu"><b>Çizgi sensörü</b><div id="cizgi"><i></i><i></i><i></i></div></div>
+        <div class="olcu"><b>Motor gücü</b><div id="motor"><span><i></i></span><span><i></i></span></div></div>
+        <div class="olcu dik"><b>Mesafe, son 20 saniye</b><canvas id="grafik"></canvas></div>
+        <p class="ipucu">Tarama açıları tahminidir. Motor çubukları gönderilen gücü gösterir, gerçek hızı değil. Robotta hız, konum ve pil sensörü yok.</p>
+      </div>
+
+      <div class="sayfa" data-s="numara" hidden>
+        <div id="hazirlar"></div>
+        <div id="programlar"></div>
+        <div class="ikili dugmeli"><button id="kaydet">Sürüşü kaydet</button><button id="yeniBlok">Blokla yaz</button></div>
+        <div id="piyano" aria-label="Piyano"></div>
+      </div>
+    </div>
+    <nav>
+      <button data-g="sur"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>Sür</button>
+      <button data-g="mod"><svg viewBox="0 0 24 24"><path d="M5 20c0-6 14-4 14-10a4 4 0 0 0-7-2.5"/><circle cx="8.5" cy="6" r="2.5"/></svg>Modlar</button>
+      <button id="dur">DUR</button>
+      <button data-g="sensor"><svg viewBox="0 0 24 24"><path d="M12 19L5 7M12 19l7-12M3.5 10a12 12 0 0 1 17 0M7 13.5a7 7 0 0 1 10 0"/></svg>Sensör</button>
+      <button data-g="numara"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/><path d="M16.5 4v7M13 7.5h7M4 16.5h7"/></svg>Numara</button>
+    </nav>
+  </section>
+  <div id="perde" hidden><div id="yaprak" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+</div>
+<script>/*KOD*/</script>
+</body>
+</html>

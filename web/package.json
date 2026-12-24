@@ -1,0 +1,2 @@
+{ "name": "mebo-web", "private": true, "type": "module", "scripts": { "build": "node derle.mjs", "test": "node ../test/yazilim.test.mjs" },
+  "devDependencies": { "esbuild": "0.28.2", "@fontsource-variable/rubik": "5.3.1" } }

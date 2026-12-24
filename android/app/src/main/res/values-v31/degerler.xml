@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Mebo" parent="@style/MeboTemel">
+        <item name="android:navigationBarColor">@color/gezinme</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:windowSplashScreenBackground">@color/sari</item>
+    </style>
+</resources>
