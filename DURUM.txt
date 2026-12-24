@@ -1,0 +1,5 @@
+commit: 9424c08709a6998c9778b705029fd10502264c73
+olay: push
+derleme: success
+emülatör: success
+çalışma: https://github.com/alideniztartma/mebo/actions/runs/51548447460
