@@ -12,9 +12,11 @@ export const webBluetooth = () => !!(navigator.bluetooth && navigator.bluetooth.
 const yerel = { aktif: null, tarama: null };
 window.meboYerel = (tur, v) => {
   if (tur === 'cihaz' || tur === 'tarama') { if (yerel.tarama) yerel.tarama(tur, v); return; }
+  if (tur === 'jiro') { if (yerel.jiro) yerel.jiro(v); return; }
   if (tur === 'soz' || tur === 'sozhata' || tur === 'konusma') { if (yerel.ses) yerel.ses(tur, v); return; }
   if (yerel.aktif) yerel.aktif.olay(tur, v);
 };
+export function jiroOlayi(f) { yerel.jiro = f; }
 export function sesOlayi(f) { yerel.ses = f; }
 export function tara(f) { yerel.tarama = f; android().tara(); }
 export function taramaBitir() { yerel.tarama = null; if (android()) android().taramaBitir(); }

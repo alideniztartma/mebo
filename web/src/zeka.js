@@ -24,11 +24,15 @@ export function anla(ham, k) {
   if (v(/adım ne\b|ben kimim|beni tanı/)) return { soz: k.ad ? `Sen ${k.ad}sın. Unutur muyum!`.replace(/(\S+)sın/, (_, a) => a + ek(a)) : 'Daha söylemedin. “Benim adım …” de, aklımda tutayım.', yuz: 'mutlu' };
   if (v(/çizgi/)) return { is: 'mod', mod: 1, soz: 'Gözüm çizgide.' };
   if (v(/engel.*(kaç|gez)|çarpmadan/)) return { is: 'mod', mod: 2, soz: 'Engellerden kaçarak gidiyorum.' };
-  if (v(/takip|peşim|beni izle|elimi/)) return { is: 'mod', mod: 3, soz: 'Elini önüme tut, peşinden geleyim.' };
+  if (v(/takip|peşim|beni izle|elimi|\bgel\b/)) return { is: 'mod', mod: 3, soz: 'Elini önüme tut, peşinden geleyim.' };
   if (v(/nöbet|bekçi|koru\b/)) return { is: 'nobet', soz: 'Nöbetteyim. Önümden kimse geçemez.' };
-  if (v(/kendi (halin|başın|kendin)|\bgez\b|dolaş|takıl/)) return { is: 'gez', soz: 'Biraz dolaşayım.' };
+  if (v(/ne görüyorsun|ne var|sensör|etrafında ne/)) return { is: 'anlat' };
+  if (v(/kendi (halin|başın|kendin)|\bgez\b|dolaş|takıl|serbest|canlan|oyna(yalım)?\b/)) return { is: 'gez', soz: 'Yaşasın!' };
+  if (v(/havla/)) return { is: 'melodi', no: 13, soz: '', yuz: 'gulme' };
+  if (v(/miyav|mırla/)) return { is: 'melodi', no: 10, soz: '', yuz: 'sevgi' };
+  if (v(/\botur\b/)) return { is: 'dur', soz: 'Oturdum.' };
   if (v(/etraf|tara\b|çevre/)) return { is: 'tara', soz: 'Bir etrafıma bakayım.' };
-  if (v(/dans|oyna\b/)) return { is: 'numara', no: 'dans', soz: 'Bunu bekliyordum!' };
+  if (v(/dans/)) return { is: 'numara', no: 'dans', soz: 'Bunu bekliyordum!' };
   if (v(/kare/)) return { is: 'numara', no: 'kare', soz: 'Kare çiziyorum. Köşeleri tam olmayabilir.' };
   if (v(/selam ver|selamla/)) return { is: 'numara', no: 'selam', soz: 'Selam!' };
   if (v(/korna|\böt\b|\bbip/)) return { is: 'korna', soz: '' };

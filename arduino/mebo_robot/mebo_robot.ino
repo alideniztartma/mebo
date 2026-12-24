@@ -1,5 +1,5 @@
 /*
-  MEBO - Okul robotu yazılımı 4.0          Kart: Arduino Uno
+  MEBO - Okul robotu yazılımı 4.1          Kart: Arduino Uno
 
   Robotzade'nin çalışan örnek kodları temel alındı. Pinler, 9600 baud hız,
   motor yönleri, PWM frekansı ve F B L R S harfleri aynıdır.
@@ -18,19 +18,21 @@
     TOPLAM: '#' ile '*' arasındaki karakterlerin XOR'u, 3 haneli ondalık.
     Bozulan satır uygulanmaz. Bu komutların içinde F B L R S harfi hiç geçmez,
     bu yüzden fabrika yazılımına yanlışlıkla gitse bile robot kımıldamaz.
-      ?                          tanış            -> #I,MEBO,4.0
+      ?                          tanış            -> #I,MEBO,4.1
       M,sol,sag                  motor gücü -255..255 (en geç 600 ms'de bir yinele)
       D,sol,sag,ms               süreli hareket, en çok 1500 ms
       A,mod,guc                  0 dur 1 çizgi 2 engelden kaç 3 elini takip et
       Q,adim,ms,guc              yerinde dönerek tarama -> #G,adım,cm ... #G,-1,0
       H,hz,ms                    korna (hz 0: buzzer'a düz akım)
-      N,no                       kısa melodi 0..5
+      N,no                       ses 0..15 (cıvıltı, mırlama, havlama...)
       X / Z                      acil dur / acil durdurmayı kaldır
-      K,fren,cm,siyah,motor,trim ayarlar (motor: 1 sol ters, 2 sağ ters, 4 yer değiş)
+      K,fren,cm,siyah,motor,trim ayarlar (fren: 1 açık, +2 masa kenarı koruması;
+                                    motor: 1 sol ters, 2 sağ ters, 4 yer değiş)
       P,n                        yaşıyorum        -> #O,n
     Robotun gönderdikleri
       #T,cm,cizgi,sol,sag,mod,bayrak,bozuk     (cm: 0 önü açık, -1 sensör cevap vermiyor)
       #E,kod    1 buton 2 bağlantı sustu 3 çizgi yok 4 sıkıştı 5 sensör yok 6 süre bitti 7 acil kalktı 8 ayar iste
+                 9 elini kaybettim
 */
 #include <Arduino.h>
 
@@ -39,8 +41,8 @@ const unsigned int ESKI_SURE   = 1000;  // ms, tek harfli komutun ömrü (0: fab
 const unsigned int SURUS_SURE  = 600;   // ms, M komutu bu sürede yinelenmezse dur
 const unsigned int OTO_SURE    = 1000;  // ms, otonom modda telefon susarsa dur
 const int  ENGEL_CM  = 20;              // engelden kaçma mesafesi (fabrika değeri)
-const int  TAKIP_CM  = 20;              // elini takip etme mesafesi (fabrika değeri)
-const int  TAKIP_YAKIN = 8;             // takipte bundan yakına girme
+const int  TAKIP_CM  = 15;              // takipte elinle arasında tuttuğu mesafe
+const int  TAKIP_UZAK = 50;             // takipte görülen en uzak el
 const unsigned int DONUS_SURE = 250;    // ms, engelde dönüş süresi (fabrika değeri)
 
 // ------------------------------- Pinler ------------------------------
@@ -54,7 +56,7 @@ unsigned long gecenMs(unsigned long t0) { return (millis() - t0) >> 3; }
 unsigned long gercekUs(unsigned long fark) { return fark >> 3; }
 
 enum { MANUEL, CIZGI, KACIS, TAKIP, TARAMA, SURELI };
-enum { E_BUTON = 1, E_BAGLANTI, E_CIZGI, E_SIKISTI, E_SENSOR, E_SURE, E_SERBEST, E_AYAR };
+enum { E_BUTON = 1, E_BAGLANTI, E_CIZGI, E_SIKISTI, E_SENSOR, E_SURE, E_SERBEST, E_AYAR, E_KAYIP };
 
 uint8_t mod = MANUEL;
 int istekSol = 0, istekSag = 0;      // istenen güç
@@ -63,6 +65,7 @@ int modGuc = 150;
 bool acil = false;
 
 bool frenAcik = true, siyahCizgi = false, engelVar = false;
+bool kenarAcik = false, kenarVar = false;   // masa kenarı koruması (açık renk zeminde)
 int  frenCm = 20, trim = 0;
 uint8_t motorAyar = 0;
 
@@ -137,6 +140,7 @@ bool mesafeYakin();
 void frenliSur(int sol, int sag) {
   int ileri = (sol + sag) / 2, donus = (sol - sag) / 2;
   if (mesafe < 0 && ileri < 0) engelVar = false;          // sensör sustuysa geri çekilince fren açılır
+  if (kenarVar && !eskiSurus && ileri > 0) { motorYaz(0, 0); return; }
   if (frenAcik && !eskiSurus && ileri > 0) {
     if (engelVar) {
       if (abs(donus) < 60) donus = 0;
@@ -235,52 +239,78 @@ uint8_t cizgiOku() {
          (digitalRead(CIZGI_SAG)  == ust ? 1 : 0);
 }
 
+// Masanın kenarında zemin yansıtmaz: açık renk zeminde üç sensör birden kararır.
+unsigned long kenarT = 0;
+void kenarBak() {
+  bool koyu = digitalRead(CIZGI_SOL) == HIGH && digitalRead(CIZGI_ORTA) == HIGH && digitalRead(CIZGI_SAG) == HIGH;
+  if (!koyu || !kenarAcik) kenarT = millis();
+  kenarVar = kenarAcik && gecenMs(kenarT) >= 5;
+}
+
 // -------------------------------- Ses ---------------------------------
-struct Nota { uint16_t hz, ms; };
+// Kayan sesler: her parça {başlangıç Hz, bitiş Hz, ms}. Hz 0 sessizlik, ms 0 parça sonu.
+struct Nota { uint16_t bas, son, ms; };
 const Nota NOTALAR[] PROGMEM = {
-  {1047, 90}, {1319, 90}, {1568, 150}, {0, 0},                          // 0 merhaba
-  {1568, 70}, {2093, 70}, {1568, 70}, {2093, 160}, {0, 0},              // 1 mutlu
-  {784, 180}, {659, 180}, {523, 320}, {0, 0},                           // 2 üzgün
-  {880, 60}, {1760, 160}, {0, 0},                                       // 3 şaşkın
-  {523, 220}, {440, 320}, {0, 0},                                       // 4 uykulu
-  {1047, 110}, {1047, 110}, {1568, 110}, {1568, 110}, {1760, 110}, {1760, 110}, {1568, 220}, {0, 0}, // 5 dans
+  {1047, 1047, 90}, {1319, 1319, 90}, {1568, 1568, 150}, {0, 0, 0},                       // 0 merhaba
+  {1568, 1568, 70}, {2093, 2093, 70}, {1568, 1568, 70}, {2093, 2093, 160}, {0, 0, 0},     // 1 mutlu
+  {784, 784, 180}, {659, 659, 180}, {523, 523, 320}, {0, 0, 0},                           // 2 üzgün
+  {880, 880, 60}, {1760, 1760, 160}, {0, 0, 0},                                           // 3 şaşkın
+  {523, 523, 220}, {440, 440, 320}, {0, 0, 0},                                            // 4 uykulu
+  {1047, 1047, 110}, {1047, 1047, 110}, {1568, 1568, 110}, {1568, 1568, 110}, {1760, 1760, 110}, {1760, 1760, 110}, {1568, 1568, 220}, {0, 0, 0}, // 5 dans
+  {1300, 2500, 70}, {2500, 1600, 60}, {0, 0, 35}, {1600, 3000, 90}, {0, 0, 0},            // 6 sevinç cıvıltısı
+  {2900, 1100, 110}, {0, 0, 40}, {2300, 1000, 90}, {0, 0, 0},                             // 7 irkilme
+  {700, 1050, 120}, {0, 0, 70}, {850, 1750, 210}, {0, 0, 0},                              // 8 merak
+  {320, 560, 45}, {0, 0, 70}, {320, 600, 45}, {0, 0, 70}, {340, 640, 45}, {0, 0, 0},      // 9 koklama
+  {130, 170, 55}, {0, 0, 25}, {130, 170, 55}, {0, 0, 25}, {130, 170, 55}, {0, 0, 25}, {130, 170, 55}, {0, 0, 25}, {130, 170, 55}, {0, 0, 25}, {140, 190, 70}, {0, 0, 0}, // 10 mırlama
+  {1150, 620, 420}, {0, 0, 70}, {950, 460, 520}, {0, 0, 0},                               // 11 sızlanma
+  {480, 950, 380}, {950, 300, 620}, {0, 0, 0},                                            // 12 esneme
+  {620, 260, 75}, {0, 0, 95}, {660, 250, 85}, {0, 0, 0},                                  // 13 havlama
+  {140, 230, 480}, {0, 0, 260}, {210, 110, 520}, {0, 0, 0},                               // 14 horlama
+  {900, 1900, 80}, {1900, 900, 80}, {900, 2700, 130}, {0, 0, 0},                          // 15 oyun daveti
 };
+const int SON_MELODI = 15;
 int8_t notaI = -1;
-unsigned long sesT = 0; unsigned int sesMs = 0; bool sesVar = false;
+unsigned long sesT = 0, kayT = 0;
+unsigned int sesMs = 0, sesBas = 0, sesSon = 0;
+bool sesVar = false;
 
 void sesKes() { noTone(BUZZER); digitalWrite(BUZZER, LOW); sesVar = false; notaI = -1; }
-void sesCal(unsigned int hz, unsigned int ms) {
-  if (hz) tone(BUZZER, hz); else { noTone(BUZZER); digitalWrite(BUZZER, HIGH); }
-  sesVar = true; sesMs = ms; sesT = millis();
+void sesCal(unsigned int bas, unsigned int son, unsigned int ms) {
+  if (bas) tone(BUZZER, bas); else { noTone(BUZZER); digitalWrite(BUZZER, LOW); }
+  sesBas = bas; sesSon = son; sesVar = true; sesMs = ms; sesT = kayT = millis();
 }
 void notaCal() {
   Nota n; memcpy_P(&n, &NOTALAR[notaI], sizeof n);
   if (!n.ms) { sesKes(); return; }
-  sesCal(n.hz, n.ms);
+  sesCal(n.bas, n.son, n.ms);
 }
 void melodi(int no) {
-  if (no < 0 || no > 5) return;
+  if (no < 0 || no > SON_MELODI) return;
   uint8_t i = 0;
   while (no) { Nota n; memcpy_P(&n, &NOTALAR[i++], sizeof n); if (!n.ms) no--; }
   notaI = i; notaCal();
 }
 void sesIsle() {
-  if (!sesVar || gecenMs(sesT) < sesMs) return;
-  if (notaI >= 0) { notaI++; notaCal(); } else sesKes();
+  if (!sesVar) return;
+  unsigned long g = gecenMs(sesT);
+  if (g >= sesMs) { if (notaI >= 0) { notaI++; notaCal(); } else sesKes(); return; }
+  if (sesBas != sesSon && gecenMs(kayT) >= 7) {
+    kayT = millis();
+    tone(BUZZER, (unsigned int)((long)sesBas + ((long)sesSon - (long)sesBas) * (long)g / (long)sesMs));
+  }
 }
 
 // ------------------------------- Modlar -------------------------------
-bool donuyor = false;
-uint8_t donusSay = 0;
-unsigned long donusT = 0, cizgiT = 0;
+unsigned long cizgiT = 0;
 int cizgiSol = 0, cizgiSag = 0;
 
+void takipSifirla();
 void modBasla(uint8_t m, int guc) {
   dur();
   if (m == MANUEL || acil) return;
   if (m != CIZGI && mesafe < 0) { olay(E_SENSOR); return; }
   mod = m; modGuc = guc;
-  donuyor = false; donusSay = 0;
+  takipSifirla();
   cizgiSol = cizgiSag = 0;
   cizgiT = modBasi = millis();
 }
@@ -304,22 +334,89 @@ void cizgiIzle() {
   if (frenAcik && engelVar) { cizgiT = millis(); motorYaz(0, 0); }
   else motorYaz(cizgiSol, cizgiSag);
 }
+// Önü boşken gider; engelde bazen sağa bazen sola döner, burnunun dibindeyse önce geri çekilir,
+// mesafe hiç değişmiyorsa takıldığını anlayıp kurtulmaya çalışır.
+enum { K_GIT, K_GERI, K_DON };
+uint8_t kacDurum = K_GIT, donusSay = 0;
+int8_t kacYon = -1;
+unsigned long kacT = 0, takiliT = 0;
+int takiliCm = 0;
+void kacGec(uint8_t d) { kacDurum = d; kacT = millis(); }
 void engeldenKac() {
   if (mesafe < 0) { modBitir(E_SENSOR); return; }
   bool yakin = mesafe > 0 && mesafe < ENGEL_CM;
-  if (donuyor) {
-    if (gecenMs(donusT) < DONUS_SURE) return;
-    if (!yakin) { donuyor = false; donusSay = 0; }
-    else if (++donusSay >= 16) { modBitir(E_SIKISTI); return; }
-    else donusT = millis();
-  } else if (yakin) { donuyor = true; donusT = millis(); }
-  if (donuyor) motorYaz(-modGuc, modGuc);                // fabrika: sola dön
-  else motorYaz(modGuc, modGuc);
+  switch (kacDurum) {
+    case K_GIT:
+      if (mesafe == 0 || abs(mesafe - takiliCm) > 1) { takiliCm = mesafe; takiliT = millis(); }
+      if (kenarVar || yakin || gecenMs(takiliT) > 2500) {
+        bool cekil = kenarVar || !yakin || mesafe < 10;
+        kacYon = (micros() >> 7) & 1 ? 1 : -1;
+        donusSay = 0; takiliT = millis();
+        kacGec(cekil ? K_GERI : K_DON);
+      }
+      break;
+    case K_GERI: if (gecenMs(kacT) >= 320) kacGec(K_DON); break;
+    case K_DON:
+      if (gecenMs(kacT) < DONUS_SURE) break;
+      if (!yakin && !kenarVar) { takiliCm = mesafe; takiliT = millis(); kacGec(K_GIT); }
+      else if (++donusSay >= 16) { modBitir(E_SIKISTI); return; }
+      else kacT = millis();
+      break;
+  }
+  if (kacDurum == K_GIT) motorYaz(modGuc, modGuc);
+  else if (kacDurum == K_GERI) motorYaz(-modGuc, -modGuc);
+  else motorYaz(kacYon * modGuc, -kacYon * modGuc);
 }
+
+// Elini takip: 15 cm'de durmaya çalışır; uzaklaşırsan hızlanır, yaklaşırsan geri kaçar.
+// Sensör tek ve sabit olduğu için elin yana kayınca "kaybolur": o zaman sağa sola dönüp arar.
+const int8_t ARAMA[] PROGMEM = {1, 1, -1, -1, -1, -1, 1, 1, 1, 1, 1, -1, -1, -1};
+bool gordum = false, araDonuyor = false;
+uint8_t araAdim = 0;
+int8_t araYon = 1, araNet = 0;
+unsigned long gorT = 0, araT = 0;
+unsigned int araOlcum = 0;
 void takipEt() {
-  if (mesafe < 0) { modBitir(E_SENSOR); return; }
-  if (mesafe > TAKIP_YAKIN && mesafe < TAKIP_CM) motorYaz(modGuc, modGuc);
-  else motorYaz(0, 0);
+  if (mesafe < 0) {                                       // kısa kesintide moddan çıkma
+    motorYaz(0, 0);
+    if (gecenMs(gorT) > 4000) modBitir(E_SENSOR);
+    return;
+  }
+  if (mesafe > 0 && mesafe <= TAKIP_UZAK) {
+    if (araAdim && araNet) araYon = araNet > 0 ? 1 : -1;  // bir dahaki aramaya bulduğun yönden başla
+    gordum = true; gorT = millis(); araAdim = 0; araNet = 0; araDonuyor = false;
+    int fark = mesafe - TAKIP_CM;
+    if (abs(fark) <= 2) { motorYaz(0, 0); return; }
+    int g = min(95 + abs(fark) * 5, fark > 0 ? modGuc : min(modGuc, 140));
+    if (fark < 0) g = -g;
+    if (g > 0 && kenarVar) g = 0;
+    motorYaz(g, g);
+    return;
+  }
+  if (!gordum) { gorT = millis(); motorYaz(0, 0); return; }        // ilk kez el bekleniyor
+  if (gecenMs(gorT) < 250) return;                                 // anlık kaçırma: hareketi sürdür
+  if (araAdim >= sizeof ARAMA) {                                   // bulamadı: yerinde bekle, mod açık kalsın
+    motorYaz(0, 0);
+    if (gordum) { gordum = false; araAdim = 0; olay(E_KAYIP); }
+    return;
+  }
+  if (araDonuyor) {
+    if (gecenMs(araT) < 75) return;
+    motorYaz(0, 0);
+    araDonuyor = false; araOlcum = olcumNo; araT = millis(); araAdim++;
+    return;
+  }
+  if (araAdim && olcumNo - araOlcum < 3 && gecenMs(araT) < 260) { motorYaz(0, 0); return; }
+  int8_t y = (int8_t)pgm_read_byte(&ARAMA[araAdim]) * araYon;
+  araNet += y;
+  int g = max(modGuc, 140);
+  motorYaz(y * g, -y * g);
+  araDonuyor = true; araT = millis();
+}
+
+void takipSifirla() {
+  kacDurum = K_GIT; donusSay = 0; takiliT = millis(); takiliCm = 0;
+  gordum = araDonuyor = false; araAdim = 0; araNet = 0; gorT = millis();
 }
 
 int taraAdim = 12, taraMs = 90;
@@ -383,7 +480,9 @@ void komut(char *s) {
     case 'H':
       if (n < 2 || a[1] <= 0) { sesKes(); break; }
       notaI = -1;
-      sesCal(a[0] <= 0 ? 0 : constrain(a[0], 100, 5000), min(a[1], 2000));
+      a[0] = a[0] <= 0 ? 0 : constrain(a[0], 100, 5000);
+      sesCal(a[0], a[0], min(a[1], 2000));
+      if (!a[0]) digitalWrite(BUZZER, HIGH);               // kendi sesli buzzer
       break;
     case 'N': if (n) melodi(a[0]); break;
     case 'X': acilDur(); break;
@@ -391,7 +490,7 @@ void komut(char *s) {
     case 'K':
       if (n < 5) break;
       ayarsiz = false;
-      frenAcik = a[0]; frenCm = constrain(a[1], 8, 60); siyahCizgi = a[2];
+      frenAcik = a[0] & 1; kenarAcik = a[0] & 2; frenCm = constrain(a[1], 8, 60); siyahCizgi = a[2];
       if (motorAyar != (uint8_t)(a[3] & 7)) dur();
       motorAyar = a[3] & 7;
       a[4] = constrain(a[4], -30, 30);
@@ -496,7 +595,7 @@ void guvenlik() {
 void gonder() {
   if (bekleyenTanis) {
     yazBasla('I');
-    const char ad[] = ",MEBO,4.0";
+    const char ad[] = ",MEBO,4.1";
     for (uint8_t i = 0; ad[i]; i++) cikis[cikisN++] = ad[i];
     if (yazBitir()) bekleyenTanis = false;
     return;
@@ -517,7 +616,7 @@ void gonder() {
   if (gecenMs(sonTelemetri) < 100) return;
   yazBasla('T');
   yazSayi(mesafe); yazSayi(cizgiOku()); yazSayi(gucSol); yazSayi(gucSag); yazSayi(mod);
-  yazSayi((frenAcik && engelVar ? 1 : 0) | (acil ? 2 : 0) | (frenAcik ? 4 : 0));
+  yazSayi((frenAcik && engelVar ? 1 : 0) | (acil ? 2 : 0) | (frenAcik ? 4 : 0) | (kenarVar ? 8 : 0));
   yazSayi(bozuk % 1000);
   if (yazBitir()) sonTelemetri = millis();
 }
@@ -548,6 +647,7 @@ void setup() {
 void loop() {
   dinle();
   sonarIsle();
+  kenarBak();
   butonIsle();
   guvenlik();
   switch (mod) {

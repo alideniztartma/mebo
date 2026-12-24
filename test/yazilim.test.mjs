@@ -32,7 +32,7 @@ for (const [h, g, c] of [['F', [200, 200], 'Ileri'], ['B', [-200, -200], 'Geri']
 { const h = ['?', 'M,-120,255', 'D,90,90,300', 'A,1,150', 'Q,12,90,150', 'H,2700,300', 'N,3', 'X', 'Z', 'K,1,20,0,7,-30', 'P,65'].map(cerceve).join(''); ok('Yeni komutlarda F B L R S harfi yok (fabrika yazılımında zararsız)', !/[FBLRS]/.test(h)); }
 
 console.log('Yeni protokol');
-{ const d = yeni(); d.kom('?'); d.ilerle(100); ok('Tanışma', d.ham.includes('#I,MEBO,4.0*')); }
+{ const d = yeni(); d.kom('?'); d.ilerle(100); ok('Tanışma', d.ham.includes('#I,MEBO,4.1*')); }
 { const d = yeni(); d.tut('M,120,-90', 400); ok('M motor gücü', es(d.guc(), [120, -90])); ok('Telemetri 9-11 Hz', Math.abs(d.sat().filter((l) => l[0] === 'T').length - 4) <= 1); }
 { const d = yeni(); d.gonder('#M,200,200*000\n#M,200,2*'); d.ilerle(400); d.gonder('00*111\nM,200,200\n'); d.ilerle(50); ok('Bozuk komut uygulanmaz', es(d.guc(), [0, 0])); d.kom('P,1'); d.ilerle(200); ok('Bozuk satır sayılır', +d.son()[7] >= 2, d.son()[7]); }
 { const d = yeni(); d.gonder('\xff\x00#M,1#'); d.kom('M,100,100'); d.ilerle(50); ok('Parazitten sonra ilk sağlam komut işlenir', es(d.guc(), [100, 100])); }
@@ -43,7 +43,7 @@ console.log('Yeni protokol');
 console.log('Bağlantı kopması');
 { const d = yeni(150, 200, 0); d.tut('M,150,150', 500); d.bagli = false; let t = 0; while (d.guc()[0] && t < 5000) { d.ilerle(10); t += 10; } ok('Elle sürüşte durur', t <= 620 && t > 300, t + ' ms'); }
 for (const [m, ad] of [[1, 'Çizgi izlerken'], [2, 'Engelden kaçarken'], [3, 'Takip ederken']]) {
-  const d = yeni(150, m === 3 ? 27.5 : 200, 0); if (m === 1) d.pisteKoy(); d.tut('P,1', 600); d.kom('A,' + m + ',150'); d.tut('P,1', 100);
+  const d = yeni(150, m === 3 ? 45 : 200, 0); if (m === 1) d.pisteKoy(); d.tut('P,1', 600); d.kom('A,' + m + ',150'); d.tut('P,1', 100);
   const once = d.guc().some((v) => v); d.bagli = false; let t = 0; while (d.guc().some((v) => v) && t < 5000) { d.ilerle(10); t += 10; }
   d.ilerle(2000); ok(ad + ' durur', once && t <= 1050 && es(d.guc(), [0, 0]), t + ' ms'); }
 { const d = yeni(); d.tut('P,1', 400); d.kom('D,120,120,1500'); d.bagli = false; d.ilerle(1600); ok('Süreli hareket kendi biter', es(d.guc(), [0, 0])); }
@@ -68,7 +68,16 @@ for (const g of [100, 130, 150]) { const d = yeni(); d.pisteKoy(); d.tut('P,1', 
   ok(`Çizgi izleme (${g})`, Math.abs(top) > 2 * Math.PI && !d.olaylar().includes(3), (Math.abs(top) / 2 / Math.PI).toFixed(1) + ' tur, en çok ' + sapma.toFixed(1) + ' cm sapma'); }
 { const d = yeni(70, 190, 0); d.kom('A,1,150'); d.tut('P,1', 1200); ok('Çizgi yoksa durur ve bildirir', d.olaylar().includes(3) && es(d.guc(), [0, 0])); }
 { const d = yeni(150, 190, 0.4); d.tut('P,1', 500); d.kom('A,2,150'); let c = 0, yol = 0, ox = d.x, oy = d.y; for (let t = 0; t < 40000; t += 100) { d.kom('P,1'); d.ilerle(100); if (d.carpti) c++; yol += Math.hypot(d.x - ox, d.y - oy); ox = d.x; oy = d.y; } ok('Engelden kaçma 40 sn gezer', yol > 400, yol.toFixed(0) + ' cm yol, ' + c + ' temas anı'); }
-{ const d = yeni(150, 25, 0); d.oda.kutular = []; d.tut('P,1', 500); d.kom('A,3,150'); d.tut('P,1', 1500); ok('Takip: yaklaşır ve değmeden durur', d.y - 10 < 10 && d.y - 10 > 1.5 && es(d.guc(), [0, 0]), (d.y - 10).toFixed(1) + ' cm'); }
+{ const d = yeni(150, 25, 0); d.oda.kutular = []; d.tut('P,1', 500); d.kom('A,3,150'); d.tut('P,1', 1500); ok('Takip: 15 cm’de durur', Math.abs(d.y - 10 - 15) <= 3.5 && es(d.guc(), [0, 0]), (d.y - 10).toFixed(1) + ' cm'); }
+{ // el: robotun önünde gezen küçük kutu
+  const d = yeni(150, 200, 0); const el = [146, 165, 8, 3]; d.oda.kutular = [el]; d.oda.boy = 1000; d.y = 900; el[1] = 865; d.tut('P,1', 400); d.kom('A,3,170');
+  let enUzak = 0; for (let t = 0; t < 9000; t += 50) { if (t % 100 === 0) d.kom('P,1'); el[1] -= 0.9; d.ilerle(50); enUzak = Math.max(enUzak, d.y - 10 - el[1] - 3); }
+  ok('Takip: 18 cm/sn uzaklaşan eli kaçırmaz', enUzak < 50 && !d.olaylar().includes(9), 'en çok ' + enUzak.toFixed(0) + ' cm geride');
+  d.tut('P,1', 1500); const y = d.y; for (let i = 0; i < 20; i++) { el[1] += 0.8; if (i % 2 === 0) d.kom('P,1'); d.ilerle(50); } d.tut('P,1', 600); ok('Takip: el yaklaşınca geri kaçar', d.y > y + 6, (d.y - y).toFixed(0) + ' cm');
+  for (const yon of [1, -1]) { const m = Math.atan2(el[0] + 4 - d.x, d.y - el[1]); const u = 26, a = d.a + yon * 0.55; el[0] = d.x + Math.sin(a) * u - 4; el[1] = d.y - Math.cos(a) * u; d.olay0 = d.ham.length; d.tut('P,1', 3500); ok('Takip: yana kayan eli ' + (yon > 0 ? 'sağda' : 'solda') + ' arayıp bulur', +d.son()[1] > 0 && +d.son()[1] < 30 && +d.son()[5] === 3, 'mesafe ' + d.son()[1]); }
+  el[1] = -500; d.tut('P,1', 7000); ok('Takip: bulamazsa bekler, moddan çıkmaz', d.olaylar().includes(9) && +d.son()[5] === 3 && es(d.guc(), [0, 0])); el[0] = d.x + Math.sin(d.a) * 45 - 4; el[1] = d.y - Math.cos(d.a) * 45; d.tut('P,1', 400); ok('Takip: el geri gelince devam eder', d.guc()[0] > 0, d.guc());
+}
+{ const d = yeni(150, 190, 0); d.siyahPist = true; d.kom('K,3,20,0,0,0'); d.tut('M,150,150', 200); const a = d.guc(); d.cizgide = () => true; d.tut('M,150,150', 200); const b = d.guc(); d.tut('M,-150,-150', 200); ok('Masa kenarı koruması ileriyi keser, geriyi bırakır', es(a, [150, 150]) && es(b, [0, 0]) && d.guc()[0] === -150, a + ' → ' + b); }
 { const d = yeni(150, 110, 0); d.tut('P,1', 500); d.kom('Q,12,90,150'); d.tut('P,1', 9000); const g = d.sat().filter((l) => l[0] === 'G'); ok('Tarama 12 ölçüm + bitiş', g.length === 13 && g[12][1] === '-1' && +d.son()[5] === 0, 'dönüş ' + (d.a * 180 / Math.PI).toFixed(0) + '°, cm: ' + g.slice(0, 12).map((x) => x[2])); }
 
 console.log('Denetimde bulunan durumlar');

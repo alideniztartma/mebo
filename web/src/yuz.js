@@ -15,26 +15,29 @@ const IFADE = {
   sevgi:    { ust: 0.1,  alt: 0.66, bebek: 34, kas: 0,   kasY: 6,   egri: 34,  en: 36, ac: 20, yanak: 1 },
   gulme:    { ust: 0.04, alt: 0.5,  bebek: 30, kas: 0,   kasY: 10,  egri: 40,  en: 48, ac: 52, yanak: 0.8 },
   merak:    { ust: 0,    alt: 0,    bebek: 28, kas: -8,  kasY: 6,   egri: 4,   en: 14, ac: 0,  yanak: 0 },
+  kokla:    { ust: 0.1,  alt: 0.1,  bebek: 24, kas: -6,  kasY: 6,   egri: 4,   en: 12, ac: 0,  yanak: 0 },
   uykulu:   { ust: 0.52, alt: 0,    bebek: 27, kas: -6,  kasY: 0,   egri: 6,   en: 18, ac: 0,  yanak: 0 },
 };
+const KULAK = { uyku: 62, uykulu: 48, endise: 40, acil: 30, sevgi: 26, gulme: -8, engel: -14, uyan: -14, merak: -12, kokla: 6, hizli: 34, surus: 8, oto: 0, mutlu: 4 };
 const R = 64;
+const R1 = Math.random;
 export class Yuz {
   constructor(kutu) {
     this.sakin = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.y = {}; for (const k in IFADE.uyku) this.y[k] = { d: IFADE.uyku[k], v: 0 };
-    for (const k of ['bx', 'by', 'kx', 'ky', 'ega', 'kirp', 'ses']) this.y[k] = { d: 0, v: 0 };
-    this.hedef = { ...IFADE.uyku, bx: 0, by: 0, kx: 0, ky: 0, ega: 0, kirp: 0, ses: 0 };
+    for (const k of ['bx', 'by', 'kx', 'ky', 'ega', 'kirp', 'ses', 'ka', 'kb']) this.y[k] = { d: 0, v: 0 };
+    this.hedef = { ...IFADE.uyku, bx: 0, by: 0, kx: 0, ky: 0, ega: 0, kirp: 0, ses: 0, ka: 62, kb: 62 };
     this.ad = 'uyku'; this.gecici = null; this.bakis = null; this.bos = 0; this.kirpT = 2;
     const goz = (x, i) => `<g transform="translate(${x} 0)"><g data-k="kas${i}"><path d="M-34 0Q0 -9 34 0" /></g>
       <circle r="${R}" class="ak"/><g clip-path="url(#gozKirp)"><g data-k="bebek${i}"><circle data-k="nokta${i}" r="30" class="murekkep"/><circle data-k="isik${i}" r="9" cx="10" cy="-11" class="ak"/></g>
       <g data-k="ust${i}"><rect x="-80" y="-180" width="160" height="180" class="kapak"/><rect x="-80" y="0" width="160" height="140" class="kapak" data-k="kapa${i}"/><path d="M-80 0H80"/></g>
       <g data-k="alt${i}"><path d="M-90 0Q0 -44 90 0V180H-90Z" class="kapak"/><path d="M-90 0Q0 -44 90 0"/></g></g>
       <circle r="${R}" class="cember"/></g>`;
-    kutu.innerHTML = `<svg viewBox="-176 -100 352 262" aria-hidden="true"><defs><clipPath id="gozKirp"><circle r="${R - 3}"/></clipPath></defs>
-      <g data-k="kafa"><g data-k="halka"></g><g data-k="yanaklar"><ellipse cx="-150" cy="86" rx="24" ry="14"/><ellipse cx="150" cy="86" rx="24" ry="14"/></g>
-      ${goz(-94, 0)}${goz(94, 1)}<rect x="-13" y="26" width="26" height="14" rx="7" class="burun"/>
+    kutu.innerHTML = `<svg viewBox="-190 -134 380 296" aria-hidden="true"><defs><clipPath id="gozKirp"><circle r="${R - 3}"/></clipPath></defs>
+      <g data-k="kafa"><g data-k="halka"></g>${[0, 1].map((i) => `<g transform="translate(${i ? 118 : -118} -46)"><g data-k="kulak${i}"><path class="kulak" transform="scale(${i ? 1 : -1} 1)" d="M-26 8C-20 -34 -2 -68 20 -76C36 -80 46 -20 34 22Z"/><path class="kulakIc" transform="scale(${i ? 1 : -1} 1)" d="M0 2C2 -24 10 -44 20 -52C27 -40 28 -12 22 10Z"/></g></g>`).join('')}<g data-k="yanaklar"><ellipse cx="-150" cy="86" rx="24" ry="14"/><ellipse cx="150" cy="86" rx="24" ry="14"/></g>
+      ${goz(-94, 0)}${goz(94, 1)}<rect x="-13" y="26" width="26" height="14" rx="7" class="burun" data-k="burun"/>
       <path data-k="agiz" class="agiz"/><path data-k="dil" class="dil"/>
-      <g data-k="zz" class="zz"><path d="M112 -92h16l-16 18h16"/><path d="M142 -108h11l-11 13h11"/></g></g></svg>`;
+      <g data-k="zz" class="zz" transform="translate(-122 14)"><path d="M112 -92h16l-16 18h16"/><path d="M142 -108h11l-11 13h11"/></g></g></svg>`;
     this.e = {}; kutu.querySelectorAll('[data-k]').forEach((n) => { this.e[n.getAttribute('data-k')] = n; });
     this.onceki = 0; this.hatali = 0;
     const kare = (t) => {
@@ -67,6 +70,8 @@ export class Yuz {
       const g = Math.random(); h.bx = g < 0.45 ? 0 : (Math.random() - 0.5) * 1.5; h.by = g < 0.45 ? 0 : (Math.random() - 0.5) * 0.9; this.bakT = 0.9 + Math.random() * 2.6;
     }
     h.kx = h.bx * 9; h.ky = h.by * 6 + (ad === 'uyku' ? Math.sin(this.bos * 1.6) * 4 : Math.sin(this.bos * 2.1) * 1.5); h.ega = h.bx * 3;
+    const ku = KULAK[ad] || 0; if (!this.sakin && (this.kulT = (this.kulT || 3) - dt) <= 0) { this.kulS = R1() < 0.5 ? 1 : 2; this.kulT = this.kulT < -0.16 ? 2.5 + R1() * 5 : this.kulT; if (this.kulT > 0) this.kulS = 0; }
+    h.ka = ku + (this.kulS === 1 && ad !== 'uyku' ? 16 : 0); h.kb = ku + (this.kulS === 2 && ad !== 'uyku' ? 16 : 0);
     // göz kırpma
     if (ad !== 'uyku' && (this.kirpT -= dt) <= 0) { h.kirp = 1; if (this.kirpT < -0.09) { h.kirp = 0; this.kirpT = Math.random() < 0.18 ? 0.12 : 2 + Math.random() * 3.5; } }
     if (ad === 'uyku') h.kirp = 0;
@@ -88,6 +93,8 @@ export class Yuz {
       T(e['kas' + i], `translate(0 ${f(-R - 17 - v('kasY'))}) rotate(${f((i ? -1 : 1) * v('kas'))})`);
       e['kas' + i].style.opacity = Math.min(1, Math.abs(v('kas')) / 6 + Math.max(0, v('kasY')) / 12);
     }
+    T(e.kulak0, `rotate(${f(-v('ka'))})`); T(e.kulak1, `rotate(${f(v('kb'))})`);
+    T(e.burun, ad === 'kokla' ? `translate(${f(Math.sin(this.bos * 34) * 2.4)} ${f(Math.abs(Math.sin(this.bos * 17)) * -3)})` : 'translate(0 0)');
     e.yanaklar.style.opacity = Math.max(0, v('yanak'));
     const w = Math.max(6, v('en')), c = v('egri'), o = Math.max(0, v('ac') + Math.max(0, v('ses')) * (15 + 11 * Math.sin(this.bos * 19) + 6 * Math.sin(this.bos * 31))), y0 = 118 - c * 0.35;
     e.agiz.setAttribute('d', `M${f(-w)} ${f(y0)}Q0 ${f(y0 + c - o * 0.25)} ${f(w)} ${f(y0)}Q${f(w * 0.75)} ${f(y0 + c + o * 1.2)} 0 ${f(y0 + c * 0.6 + o * 1.15)}Q${f(-w * 0.75)} ${f(y0 + c + o * 1.2)} ${f(-w)} ${f(y0)}Z`);

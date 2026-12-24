@@ -1,9 +1,10 @@
 import { Robot, MOD, karistir } from './robot.js';
 import { Dunya, cerceve } from './dunya.js';
-import { android, webBluetooth, tara as cihazTara, taramaBitir, sesOlayi, AndroidHat, WebHat, SanalHat } from './baglanti.js';
+import { android, webBluetooth, tara as cihazTara, taramaBitir, sesOlayi, jiroOlayi, AndroidHat, WebHat, SanalHat } from './baglanti.js';
 import { Yuz } from './yuz.js';
 import { Radar } from './radar.js';
 import { Sahne } from './sahne.js';
+import { Algi, yasa } from './canli.js';
 import { anla, Kisilik, Ses } from './zeka.js';
 import robotWasm from '../../sim/robot.wasm';
 
@@ -17,12 +18,14 @@ const depo = {
   oku(k, y) { try { const v = localStorage.getItem('mebo.' + k); return v === null ? y : JSON.parse(v); } catch (e) { return y; } },
   yaz(k, v) { try { localStorage.setItem('mebo.' + k, JSON.stringify(v)); } catch (e) { /* gizli pencere */ } },
 };
-const ayar = Object.assign({ hiz: 70, guc: 150, fren: true, frenCm: 20, siyah: false, motor: 0, trim: 0, don90: 225, konus: true, park: false, aktifBuzzer: false, yonTamam: false }, depo.oku('ayar', {}));
+const ayar = Object.assign({ hiz: 70, guc: 150, fren: true, frenCm: 20, siyah: false, motor: 0, trim: 0, donA: 45, donB: 2, kenar: false, konus: true, park: false, aktifBuzzer: false, yonTamam: false }, depo.oku('ayar', {}));
 const ayarYaz = () => { depo.yaz('ayar', ayar); robot.ayarGonder(); };
 
 const robot = new Robot(ayar), yuz = new Yuz($('#yuz')), radar = new Radar($('#radar')), kisi = new Kisilik(depo), ses = new Ses();
 ses.acik = ayar.konus;
 let dunya = null, sahne = null, sim = false, araniyor = null, uyuyor = false;
+const algi = new Algi();
+let ustte = false, jiroAci = null, jiroT = 0;   // telefon robotun üstünde: gerçek dönüş açısı (sağa artı)
 let ozel = null;             // uygulamanın yürüttüğü iş: {tur:'gez'|'nobet'|'program', iptal}
 const hizGucu = () => Math.round(ayar.hiz * 2.55);
 
@@ -53,12 +56,13 @@ function durum() {
   if (robot.sessiz()) return ['ara', 'endise', 'Robottan ses gelmiyor.'];
   if (robot.tur === 'temel') return [temel, robot.istek ? 'surus' : 'mutlu', robot.istek ? 'Gidiyorum.' : 'Robotta fabrika yazılımı var. Şimdilik sadece yön verebilirsin.'];
   if (ozel && ozel.tur === 'nobet') return ['oto', 'oto', ozel.yazi || 'Nöbetteyim.'];
-  if (ozel && ozel.tur === 'gez') return ['oto', d.mod === MOD.KACIS ? 'surus' : 'merak', 'Dolaşıyorum.'];
+  if (ozel && ozel.tur === 'gez') return [ozel.uykuda ? 'uyku' : temel, ozel.ifade || 'mutlu', ozel.yazi || 'Yaşıyorum!'];
   if (d.mod === MOD.CIZGI) return ['oto', 'oto', d.engel && ayar.fren ? 'Çizgimde engel var, bekliyorum.' : 'Çizgiyi izliyorum.'];
   if (d.mod === MOD.KACIS) return ['oto', d.sol < 0 ? 'endise' : 'surus', d.sol < 0 ? 'Engel! Dönüyorum.' : 'Engellerden kaçıyorum.'];
-  if (d.mod === MOD.TAKIP) return ['oto', 'merak', d.sol ? 'Geliyorum!' : 'Elini önüme tut.'];
+  if (d.mod === MOD.TAKIP) return ['oto', 'merak', d.sol > 0 && d.sag > 0 ? 'Geliyorum!' : d.sol < 0 && d.sag < 0 ? 'Çok yaklaştın, kaçıyorum!' : d.sol || d.sag ? 'Elin nereye gitti?' : d.cm > 0 && d.cm < 50 ? 'Buradayım.' : 'Elini önüme tut.'];
   if (d.mod === MOD.TARAMA) return ['oto', 'merak', 'Etrafıma bakıyorum.'];
   const ileri = robot.istek && robot.istek[0] + robot.istek[1] > 60;
+  if (ileri && d.kenar) return ['engel', 'engel', 'Burası uçurum! İleri gitmiyorum.'];
   if (ileri && d.engel) return ['engel', 'engel', 'Önümde engel var, ileri gitmiyorum.'];
   if (ozel && ozel.tur === 'program') return ['oto', 'gulme', ozel.yazi || 'Numara yapıyorum.'];
   if (robot.istek && (robot.istek[0] || robot.istek[1])) {
@@ -66,6 +70,7 @@ function durum() {
     return [temel, l + r > 380 ? 'hizli' : 'surus', l + r > 60 ? 'Gidiyorum.' : l + r < -60 ? 'Geri geliyorum.' : 'Dönüyorum.'];
   }
   if (d.cm === -1) return [temel, 'endise', 'Mesafe sensörüm cevap vermiyor. Fren çalışmaz, dikkatli sür.'];
+  if (seviliyor) return [temel, 'sevgi', 'Mırrr…'];
   if (uyuyor) return [temel, 'uyku', 'Uyuyorum. Dokunursan uyanırım.'];
   if (d.cm > 0 && d.cm < 12) return [temel, 'endise', 'Burnumun dibinde bir şey var.'];
   return [temel, Date.now() - kisi.sonIlgi > 60000 ? 'uykulu' : 'mutlu', 'Hazırım.'];
@@ -171,7 +176,7 @@ async function simAc() {
   sim = true; sonCihaz = null; araniyor = 'Simülatör açılıyor…'; yenile();
   try {
     if (!dunya) {
-      dunya = new Dunya(await WebAssembly.compile(robotWasm)); sahne = new Sahne($('#oda'), dunya);
+      dunya = new Dunya((await WebAssembly.instantiate(robotWasm, {})).instance); sahne = new Sahne($('#oda'), dunya);
       let once = performance.now();
       setInterval(() => { const s = performance.now(), dt = Math.min(100, s - once); once = s; if (robot.hat && sim || dunya.artan-- > 0) { try { dunya.siyahPist = ayar.siyah; dunya.ilerle(dt); simSes(); } catch (e) { console.error(e); } } }, 16);
     }
@@ -206,6 +211,7 @@ robot.on('koptu', async ({ neden, tur }) => {
 });
 robot.on('hazir', () => {
   kisi.ilgi(); uyuyor = false; yuz.an('gulme', 1.8); titre(30);
+  if (mebo() && !sim && parseFloat(robot.surum) < 4.1) { yaprak('<h2>Robotun yazılımını yenile</h2><p>Robotta 4.0 var. Elini kovalama, hayvan sesleri ve masa kenarı koruması 4.1 ile geldi. HM-10’u çıkar, yeni mebo_robot.ino dosyasını yükle, modülü geri tak.</p><button class="buyuk ana" id="eskiT">Tamam</button>'); $('#eskiT').onclick = yaprakKapat; }
   if (mebo()) { const s = kisi.selam(); setTimeout(() => soyle(s, { yuz: 'mutlu' }), 500); }
   if (mebo() && !sim && !ayar.yonTamam) setTimeout(yonYaprak, 1800);
 });
@@ -213,6 +219,7 @@ robot.on('olay', (k) => {
   if (k === 1) { ozelDur(); laf = null; titre(120); }
   if (k === 2 && robot.hat && !robot.istek) soyle('Bir an seni duyamadım, durdum.', { sessiz: true });
   if (k === 3) soyle('Çizgiyi kaybettim. Beni çizginin üstüne koy.', { yuz: 'endise' });
+  if (k === 9) { robot.melodi(11); soyle('Elini kaybettim. Önüme tutarsan yine gelirim.', { yuz: 'endise', sessiz: true }); }
   if (k === 4) { ozelDur(); soyle('Sıkıştım, çıkamıyorum.', { yuz: 'endise' }); }
   if (k === 5) { radar.bitir(); soyle('Mesafe sensörüm cevap vermiyor. Kablosuna bakar mısın?', { yuz: 'endise' }); }
 });
@@ -299,12 +306,68 @@ kaydirici('#gucKutu', 'guc', (v) => '%' + Math.round(v / 2.55), () => { if (!oze
 let gucT;
 $('#frenD').onclick = () => { if (!mebo()) return; ayar.fren = !ayar.fren; ayarYaz(); titre(15); if (!ayar.fren) soyle('Freni kapattın. Artık önümü sen kolla.', { yuz: 'endise' }); yenile(); };
 
+/* ---------- hayvan sesleri: robotun buzzer'ı + telefonun hoparlörü ---------- */
+let sesC = null;
+function hayvanSes(no) {
+  robot.melodi(no); if (sim) return;
+  if (no !== 10 && no !== 14 && no !== 9 && no !== 12) return;           // buzzer'ın çıkaramadığı kalın sesler telefondan
+  try {
+    const c = sesC = sesC || new (window.AudioContext || window.webkitAudioContext)(); if (c.state === 'suspended') c.resume(); const t = c.currentTime;
+    const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain(); f.type = 'lowpass';
+    o.type = 'sawtooth'; o.connect(f); f.connect(g); g.connect(c.destination); l.connect(lg); lg.connect(g.gain); g.gain.value = 0; const sure = { 9: 0.4, 10: 0.85, 12: 1, 14: 1.3 }[no];
+    if (no === 10) { o.frequency.value = 58; f.frequency.value = 520; l.frequency.value = 24; lg.gain.value = 0.16; g.gain.setTargetAtTime(0.17, t, 0.08); }
+    if (no === 14) { o.frequency.setValueAtTime(62, t); o.frequency.linearRampToValueAtTime(88, t + 0.6); o.frequency.linearRampToValueAtTime(50, t + 1.3); f.frequency.value = 380; l.frequency.value = 31; lg.gain.value = 0.12; g.gain.setTargetAtTime(0.13, t, 0.2); }
+    if (no === 12) { o.type = 'triangle'; o.frequency.setValueAtTime(320, t); o.frequency.linearRampToValueAtTime(620, t + 0.35); o.frequency.exponentialRampToValueAtTime(170, t + 1); f.frequency.value = 1400; lg.gain.value = 0; g.gain.setTargetAtTime(0.16, t, 0.09); }
+    if (no === 9) { o.type = 'square'; o.frequency.setValueAtTime(260, t); f.type = 'bandpass'; f.frequency.value = 1700; l.type = 'square'; l.frequency.value = 7; lg.gain.value = 0.05; g.gain.setTargetAtTime(0.05, t, 0.02); }
+    g.gain.setTargetAtTime(0, t + sure - 0.15, 0.06); lg.gain.setTargetAtTime(0, t + sure - 0.15, 0.05); o.start(t); l.start(t); o.stop(t + sure + 0.3); l.stop(t + sure + 0.3);
+  } catch (e) { /* ses yoksa buzzer yeter */ }
+}
+/* dururken burnunun önünde el tutulursa her zaman mırlar */
+let seviliyor = false, mirT = 0;
+setInterval(() => {
+  const bos = mebo() && !ozel && !robot.istek && !robot.kilit && robot.d.mod === 0 && robot.d.cm > 0 && robot.d.cm < 18;
+  if (!bos) { seviliyor = false; return; }
+  if (!seviliyor && algi.oksama()) { seviliyor = true; uyuyor = false; kisi.sev(2); } if (seviliyor && Date.now() - mirT > 900) { if (Date.now() - (kisi.mirBas || 0) > 12000) { if (kisi.mirBas && Date.now() - kisi.mirBas < 40000) return; kisi.mirBas = Date.now(); } mirT = Date.now(); hayvanSes(10); }
+}, 150);
+
+/* ---------- jiroskop: telefon robotun üstündeyken gerçek dönüş ---------- */
+let alfa0 = null, alfaTop = 0;
+function jiroGeldi(a) { jiroAci = a; jiroT = Date.now(); }
+function alfaGeldi(e) { if (e.alpha === null) return; if (alfa0 !== null) { let f = e.alpha - alfa0; if (f > 180) f -= 360; if (f < -180) f += 360; alfaTop -= f; } alfa0 = e.alpha; jiroGeldi(alfaTop); }
+jiroOlayi((a) => jiroGeldi(-a));
+setInterval(() => { if (ustte && sim && dunya) jiroGeldi(dunya.a * 180 / Math.PI); }, 20);
+async function jiroAc(b) {
+  jiroAci = null; if (an && an.jiro) an.jiro(b); else { window.removeEventListener('deviceorientation', alfaGeldi); alfa0 = null; if (b) { try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch (e) { /* */ } window.addEventListener('deviceorientation', alfaGeldi); } }
+  ustte = b; if (!b) return true; for (let i = 0; i < 25 && jiroAci === null; i++) await bekle(50); if (jiroAci === null) { ustte = false; if (an && an.jiro) an.jiro(false); } return ustte;
+}
+function ustteCiz() { $('#ustte').setAttribute('aria-checked', String(ustte)); }
+$('#ustte').onclick = async () => {
+  if (ustte) { await jiroAc(false); ustteCiz(); return; }
+  if (!mebo()) return; if (!(await jiroAc(true))) { soyle('Bu telefonda jiroskop yok.', { sessiz: true }); return; } ustteCiz();
+  if (!ayar.ogrendi && !sim) ogrenYaprak();
+};
+/* telefon üstteyken birkaç dönüş yapıp süre-açı doğrusunu ve düz gitme ayarını kendisi bulur */
+function ogrenYaprak() {
+  yaprak('<h2>Dönüşümü öğreneyim</h2><p>Telefonu üstüme düz koy, kaymasın. Yere, boş bir yere bırak. Başlayınca 3 saniye bekler, sonra birkaç kez sağa sola dönerim.</p><button class="buyuk ana" id="ogB">Başla</button><button class="buyuk" id="ogK">Şimdi değil</button>');
+  $('#ogK').onclick = yaprakKapat; $('#ogB').onclick = async () => { yaprakKapat(); if (!ustte && !(await jiroAc(true))) { soyle('Bu telefonda jiroskop yok.', { sessiz: true }); return; } ustteCiz(); ogren(); };
+}
+const ogren = () => yurut({ tur: 'program' }, async (is) => {
+  is.yazi = 'Telefonu üstüme koy, başlıyorum…'; await uyu(is, 3000); is.yazi = 'Dönüşümü ölçüyorum.';
+  const o = []; for (const ms of [110, 180, 280, 420]) for (const y of [1, -1]) { const a = jiroAci; robot.sureli(150 * y, -150 * y, ms); await uyu(is, ms + 480); o.push([Math.abs(jiroAci - a), ms]); }
+  const g = o.filter((x) => x[0] > 6); if (g.length < 4) { soyle('Döndüğümü hissedemedim. Telefon gerçekten üstümde mi?', { yuz: 'endise' }); return; }
+  const n = g.length, X = g.reduce((t, x) => t + x[0], 0) / n, Y = g.reduce((t, x) => t + x[1], 0) / n;
+  const b = g.reduce((t, x) => t + (x[0] - X) * (x[1] - Y), 0) / g.reduce((t, x) => t + (x[0] - X) ** 2, 0), a = Y - b * X;
+  if (!(b > 0.3 && b < 12)) { soyle('Ölçüm tutarsız çıktı. Telefon kaymış olabilir, bir daha deneyelim.', { yuz: 'endise' }); return; }
+  ayar.donB = +b.toFixed(3); ayar.donA = Math.max(0, Math.min(200, Math.round(a)));
+  ayar.ogrendi = true; ayarYaz(); robot.melodi(1); soyle('Öğrendim! Artık telefonu alsan da daha doğru dönerim.', { yuz: 'gulme' });
+});
+
 /* ---------- modlar ---------- */
 const MODLAR = [
+  { k: 'gez', ad: 'Canlı Mebo', a: 'Gezer, koklar, oynar, uyur.', s: '<path class="yuru" d="M8 38c14 4 14-10 6-14S14 8 26 12s6 16 14 14"/><circle cx="8" cy="38" r="3" fill="currentColor"/><circle cx="40" cy="26" r="3" fill="currentColor"/>' },
   { k: 'cizgi', no: 1, ad: 'Çizgi izle', a: 'Beni çizginin üstüne koy.', s: '<path class="yuru" d="M10 42c0-14 28-8 28-20C38 12 20 14 20 6"/>' },
   { k: 'kac', no: 2, ad: 'Engelden kaç', a: '20 cm’de görür, döner.', s: '<rect x="17" y="5" width="22" height="13" rx="3" fill="currentColor"/><path class="yuru" d="M28 43V33c0-6-18-3-18-14v-7"/><path d="M4 17l6-6 6 6"/>' },
-  { k: 'takip', no: 3, ad: 'Elini takip et', a: 'Elini 10–20 cm önüne tut.', s: '<path d="M15 25V12a3 3 0 0 1 6 0v9V8a3 3 0 0 1 6 0v13-11a3 3 0 0 1 6 0v17c0 9-4 15-11 15-6 0-9-4-13-12-2-4 2-6 4-3z"/>' },
-  { k: 'gez', ad: 'Kendi halinde gez', a: 'Dolaşır, bakınır, laf atar.', s: '<path class="yuru" d="M8 38c14 4 14-10 6-14S14 8 26 12s6 16 14 14"/><circle cx="8" cy="38" r="3" fill="currentColor"/><circle cx="40" cy="26" r="3" fill="currentColor"/>' },
+  { k: 'takip', no: 3, ad: 'Elini takip et', a: 'Elin nereye, ben oraya.', s: '<path d="M15 25V12a3 3 0 0 1 6 0v9V8a3 3 0 0 1 6 0v13-11a3 3 0 0 1 6 0v17c0 9-4 15-11 15-6 0-9-4-13-12-2-4 2-6 4-3z"/>' },
   { k: 'nobet', ad: 'Nöbet tut', a: 'Önünden geçen olursa öter.', s: '<path d="M4 24c10-16 30-16 40 0-10 16-30 16-40 0z"/><circle cx="24" cy="24" r="6" fill="currentColor"/>' },
 ];
 $('#modlar').innerHTML = MODLAR.map((m) => `<button class="mod" data-m="${m.k}"><svg viewBox="0 0 48 48" stroke-width="3.5">${m.s}</svg><span><b>${m.ad}</b><small>${m.a}</small></span><em>Başlat</em></button>`).join('');
@@ -324,27 +387,39 @@ $$('.mod').forEach((b) => { b.onclick = () => { const m = MODLAR.filter((x) => x
 /* ---------- uygulamanın yürüttüğü işler ---------- */
 function ozelDur(surusVar) { if (ozel) { ozel.iptal = true; ozel = null; if (!surusVar) robot.dur(); } else if (surusVar && robot.d.mod !== MOD.ELLE) robot.durTekrar = 0; $$('.adimlar .simdi').forEach((x) => x.classList.remove('simdi')); if (uyg.getAttribute('data-sekme') === 'numara') numaraCiz(); }
 const DUR = {};
-async function uyu(is, ms) { const t = Date.now() + ms; while (Date.now() < t) { if (is.iptal || !robot.hat || robot.kilit) throw DUR; await bekle(Math.min(40, Math.max(1, t - Date.now()))); } if (is.iptal) throw DUR; }
+async function uyu(is, ms) { const t = Date.now() + ms; while (Date.now() < t) { if (is.iptal || !robot.hat || robot.kilit) throw DUR; const k = is.kes && is.kes(); if (k) throw { tepki: k }; await bekle(Math.min(40, Math.max(1, t - Date.now()))); } if (is.iptal) throw DUR; }
 async function yurut(is, f) {
   durdur(); ozel = is; is.iptal = false; yenile();
   try { await f(is); } catch (e) { if (e !== DUR) console.error(e); }
   if (ozel === is) { ozel = null; robot.dur(); if (uyg.getAttribute('data-sekme') === 'numara') numaraCiz(); yenile(); }
 }
-const donMs = (der, guc) => Math.max(20, Math.min(1500, Math.round((ayar.don90 * der) / 90 * (150 / (guc || 150)))));
-async function don(is, yon, der) { const ms = donMs(der); robot.sureli(150 * yon, -150 * yon, ms); yuz.bak(yon, 0); try { await uyu(is, ms + 260); } finally { yuz.bak(null); } }
-async function git(is, yon, sn) { const g = hizGucu(); robot.sur(g * yon, g * yon); await uyu(is, sn * 1000); robot.sur(0, 0); robot.gercek = [0, 0]; await uyu(is, 180); }
-const gez = () => yurut({ tur: 'gez' }, async (is) => {
-  soyle('Biraz dolaşayım.');
-  for (;;) {
-    robot.modBasla(MOD.KACIS, ayar.guc); await uyu(is, 4000 + Math.random() * 5000);
-    if (robot.d.mod !== MOD.KACIS && robot.d.t) throw DUR;
-    robot.dur(); await uyu(is, 500);
-    const r = Math.random();
-    if (r < 0.4) { const y = Math.random() < 0.5 ? 1 : -1; await don(is, y, 35); await uyu(is, 400); await don(is, -y, 70); await uyu(is, 400); await don(is, y, 35); }
-    else if (r < 0.75) { soyle(kisi.gezerken()); robot.melodi(3); await uyu(is, 1800); }
-    else { yuz.an('gulme', 1.5); robot.melodi(1); await don(is, 1, 180); await uyu(is, 400); }
-  }
-});
+const donMs = (der) => Math.max(20, Math.min(1500, Math.round(sim ? der * 2.585 : ayar.donA + ayar.donB * der)));
+const jiroVar = () => ustte && jiroAci !== null && Date.now() - jiroT < 400;
+async function don(is, yon, der) {
+  yuz.bak(yon, 0);
+  try {
+    if (!jiroVar()) { const ms = donMs(der); robot.sureli(150 * yon, -150 * yon, ms); await uyu(is, ms + 260); return; }
+    const hedef = is.yon === undefined ? jiroAci + yon * der : (is.yon += yon * der);           // hata adımdan adıma birikmez
+    for (let i = 0; i < 9; i++) {
+      const k = hedef - jiroAci; if (Math.abs(k) < 3) break;
+      const ms = Math.max(ayar.donA + 8, donMs(Math.abs(k) * (Math.abs(k) > 60 ? 0.88 : 0.95))), y = k > 0 ? 1 : -1;
+      robot.sureli(150 * y, -150 * y, ms); await uyu(is, ms + 330);
+    }
+  } finally { yuz.bak(null); }
+}
+async function git(is, yon, sn) {
+  const g = hizGucu();
+  if (jiroVar()) {                                             // yönünü jiroskopla koruyarak dümdüz git
+    const h = is.yon === undefined ? jiroAci : is.yon, b = Date.now() + sn * 1000;
+    while (Date.now() < b) { const e = Math.max(-45, Math.min(45, (jiroAci - h) * 3.5)); robot.sur(Math.round(g * yon - e), Math.round(g * yon + e)); await uyu(is, 45); }
+  } else if (sn <= 1.5) { robot.sureli(g * yon, g * yon, Math.round(sn * 1000)); await uyu(is, sn * 1000 + 180); return; }   // süreyi robot tutar: her kenar eşit
+  else { robot.sur(g * yon, g * yon); await uyu(is, sn * 1000); }
+  robot.sur(0, 0); robot.gercek = [0, 0]; await uyu(is, 180); }
+const beden = {
+  uyu, don, sureli: (l, r, ms) => robot.sureli(l, r, ms), ses: hayvanSes, titre, dur: () => robot.dur(), cm: () => robot.d.cm, modu: () => robot.d.mod, algi,
+  mod: (n, g) => robot.modBasla(n, g), yuz: (i) => { if (ozel) ozel.ifade = i; }, sev: () => { kisi.sev(1); },
+};
+const gez = () => yurut({ tur: 'gez' }, (is) => yasa(beden, is));
 const nobet = () => yurut({ tur: 'nobet', sayi: 0 }, async (is) => {
   soyle('Nöbetteyim. Önümden kimse geçemez.'); is.yazi = 'Önüme bakıp ezberliyorum.'; await uyu(is, 2500);
   const o = []; for (let i = 0; i < 9; i++) { o.push(robot.d.cm || 300); await uyu(is, 120); } o.sort((a, b) => a - b); const taban = Math.min(300, o[4]); let k = 0;
@@ -359,7 +434,7 @@ const nobet = () => yurut({ tur: 'nobet', sayi: 0 }, async (is) => {
 
 /* ---------- numaralar ve programlar ---------- */
 const HAZIR = [
-  { ad: 'Dans', k: 'dans', adim: [{ t: 'melodi', no: 5 }, { t: 'don', y: 1, der: 45 }, { t: 'don', y: -1, der: 90 }, { t: 'don', y: 1, der: 45 }, { t: 'don', y: 1, der: 360 }, { t: 'melodi', no: 1 }, { t: 'don', y: -1, der: 45 }, { t: 'don', y: 1, der: 45 }] },
+  { ad: 'Dans', k: 'dans', adim: [{ t: 'melodi', no: 5 }, { t: 'don', y: 1, der: 45 }, { t: 'don', y: -1, der: 90 }, { t: 'don', y: 1, der: 45 }, { t: 'don', y: 1, der: 360 }, { t: 'melodi', no: 6 }, { t: 'don', y: -1, der: 45 }, { t: 'don', y: 1, der: 45 }] },
   { ad: 'Kare', k: 'kare', adim: [1, 2, 3, 4].reduce((a) => a.concat([{ t: 'git', y: 1, sn: 1 }, { t: 'don', y: 1, der: 90 }]), []) },
   { ad: 'Selam', k: 'selam', adim: [{ t: 'melodi', no: 0 }, { t: 'don', y: 1, der: 20 }, { t: 'don', y: -1, der: 40 }, { t: 'don', y: 1, der: 20 }] },
   { ad: 'Topaç', k: 'topac', adim: [{ t: 'don', y: 1, der: 360 }, { t: 'don', y: -1, der: 360 }, { t: 'melodi', no: 3 }] },
@@ -376,6 +451,7 @@ async function kos(p) {
   kisi.ilgi(); uyuyor = false;
   await yurut({ tur: 'program', p }, async (is) => {
     do {
+      if (jiroVar()) is.yon = jiroAci;                         // bütün program aynı pusulaya göre
       for (let i = 0; i < p.adim.length; i++) {
         const a = p.adim[i]; if (a.t !== 'sur') is.yazi = p.k ? null : adimAd(a);
         $$('.adimlar li').forEach((x, n) => x.classList.toggle('simdi', n === i));
@@ -434,12 +510,16 @@ $$('#piyano button').forEach((b) => basili(b, (bas) => { if (bas === b.classList
 /* ---------- sensör ekranı ---------- */
 const gecmis = []; let sonOlcu = 0;
 robot.on('veri', (d) => {
+  algi.ekle(d); if (sesliOku && !ses.konusuyor && Date.now() - okuT > 3500) { const y = algi.anlat(); if (y && y.replace(/\d+/g, '') !== okuSon.replace(/\d+/g, '') || Date.now() - okuT > 9000) { okuT = Date.now(); okuSon = y; ses.konus(y); } }
   const s = Date.now(); if (s - sonOlcu > 180) { sonOlcu = s; gecmis.push(d.cm); if (gecmis.length > 110) gecmis.shift(); }
   if ((d.sol || d.sag) && d.mod !== MOD.TARAMA) radar.hareket();
   if (radar.taraniyor && d.mod !== MOD.TARAMA && s - taraT > 1500) { radar.bitir(); if (radar.nokta.length < radar.adim) radar.hareket(); }
 });
-let taraT = 0; const ADIM = 12;
-function tara() { if (!mebo()) return; durdur(); taraT = Date.now(); radar.basla(ADIM); robot.tara(ADIM, Math.max(20, Math.round(ayar.don90 / 3)), 150); sekme('sensor'); }
+let sesliOku = false, okuT = 0, okuSon = '', taraT = 0;
+$('#oku').onclick = () => { if (!mebo()) return; sesliOku = !sesliOku; okuT = 0; okuSon = ''; $('#oku').className = sesliOku ? 'acik' : ''; $('#oku').textContent = sesliOku ? 'Okumayı bitir' : 'Sesli oku'; if (!sesliOku) ses.sus(); };
+const cizgiAnlat = (c) => (c === 0 ? 'Altımda çizgi yok.' : c === 7 ? 'Üç çizgi sensörüm de çizgi görüyor.' : c === 2 ? 'Çizgi tam ortamda.' : c & 4 ? 'Çizgi solumda kalıyor.' : c & 1 ? 'Çizgi sağımda kalıyor.' : '');
+const ADIM = 12;
+function tara() { if (!mebo()) return; durdur(); taraT = Date.now(); radar.basla(ADIM); robot.tara(ADIM, donMs(30), 150); sekme('sensor'); }
 $('#tara').onclick = () => { if (robot.d.mod === MOD.TARAMA) durdur(); else tara(); };
 robot.on('tarama', ({ adim, cm }) => {
   if (adim >= 0) { radar.ekle(adim, cm); yuz.ping(); const a = (adim / ADIM) * Math.PI * 2; yuz.bak(Math.sin(a), 0); return; }
@@ -449,7 +529,8 @@ robot.on('tarama', ({ adim, cm }) => {
   soyle(o[0] > 200 ? 'Etrafım bomboş.' : `En yakın şey ${yer}, ${o[0]} santim.`, { yuz: 'mutlu' });
 });
 function sensorCiz() {
-  const d = robot.d; $('#tara').disabled = !mebo() || robot.kilit; const y = d.mod === MOD.TARAMA ? 'Taramayı durdur' : 'Etrafı tara'; if ($('#tara').textContent !== y) $('#tara').textContent = y;
+  const d = robot.d; $('#tara').disabled = !mebo() || robot.kilit; const y = d.mod === MOD.TARAMA ? 'Durdur' : 'Etrafı tara'; if ($('#tara').textContent !== y) $('#tara').textContent = y;
+  if (mebo()) $('#gordum').textContent = d.sol || d.sag ? `Hareket halindeyim. Önüm ${d.cm > 0 ? d.cm + ' santim' : d.cm === 0 ? 'açık' : 'belirsiz'}.` : algi.anlat() + ' ' + cizgiAnlat(d.cizgi);
   $$('#cizgi i').forEach((e, i) => e.classList.toggle('v', !!(d.cizgi & (4 >> i))));
   [d.sol, d.sag].forEach((g, i) => { const e = $$('#motor i')[i]; e.style.left = g < 0 ? 50 + g / 5.1 + '%' : '50%'; e.style.width = Math.max(1, Math.abs(g) / 5.1) + '%'; });
 }
@@ -504,6 +585,7 @@ function emir(m) {
   let s = c.soz;
   if (c.is === 'dur') durdur(); else if (c.is === 'ad') { kisi.ad = c.ad; kisi.sev(5); } else if (c.is === 'sev') kisi.sev(c.n);
   else if (c.is === 'mod') { durdur(); robot.modBasla(c.mod, ayar.guc); } else if (c.is === 'gez') { modAc('gez'); return; } else if (c.is === 'nobet') { modAc('nobet'); return; }
+  else if (c.is === 'anlat') s = algi.anlat() + ' ' + cizgiAnlat(robot.d.cizgi);
   else if (c.is === 'tara') tara(); else if (c.is === 'numara') kos(HAZIR.filter((h) => h.k === c.no)[0]);
   else if (c.is === 'korna') robot.korna(kornaHz(), 500); else if (c.is === 'melodi') robot.melodi(c.no);
   else if (c.is === 'hiz') { ayar.hiz = Math.max(35, Math.min(100, ayar.hiz + c.fark)); $('#hiz').value = ayar.hiz; hizCiz(); ayarYaz(); s += ` Yüzde ${ayar.hiz}.`; }
@@ -526,14 +608,15 @@ window.meboGeri = () => yaprakKapat() || (robot.hat && uyg.getAttribute('data-se
 
 const anahtar = (k, ad, a) => `<button class="satir" data-k="${k}" role="switch" aria-checked="${!!ayar[k]}"><span>${ad}<small>${a}</small></span><i class="sw"></i></button>`;
 $('#ayarAc').onclick = () => {
-  yaprak(`<h2>Ayarlar</h2>${anahtar('konus', 'Sesli konuş', 'Mebo cevaplarını telefondan söyler.')}${anahtar('park', 'Park sesi', 'Sürerken engele yaklaştıkça robot daha sık öter.')}${anahtar('aktifBuzzer', 'Korna cılız çıkıyor', 'Robottaki buzzer kendi sesli türdense aç.')}
+  yaprak(`<h2>Ayarlar</h2>${anahtar('konus', 'Sesli konuş', 'Mebo cevaplarını telefondan söyler.')}${anahtar('park', 'Park sesi', 'Sürerken engele yaklaştıkça robot daha sık öter.')}${anahtar('kenar', 'Masadan düşme', 'Açık renk masada kenara gelince durur. Koyu zeminde kapat.')}${anahtar('aktifBuzzer', 'Korna cılız çıkıyor', 'Robottaki buzzer kendi sesli türdense aç.')}
   <h3>Çarpışma freni</h3><label class="kaydir" id="fc"><input type="range" min="8" max="60" step="1" aria-label="Fren mesafesi"><span class="dolu"></span><b>Mesafe</b><em></em></label>
   <h3>Sürüş ayarı</h3><label class="kaydir" id="tr"><input type="range" min="-30" max="30" step="1" aria-label="Düz gitme"><span class="dolu"></span><b>Düz gitme</b><em></em></label><p class="ipucu" style="margin-top:8px">Düz giderken sağa kayıyorsa sağa, sola kayıyorsa sola çek.</p>
-  <label class="kaydir" id="dn"><input type="range" min="80" max="700" step="5" aria-label="90 derece dönüş süresi"><span class="dolu"></span><b>90° dönüş</b><em></em></label><button class="buyuk" id="dnT">90° dön ve bak</button><p class="ipucu" style="margin-top:8px">Az dönüyorsa artır, çok dönüyorsa azalt. Tarama ve numaralar bunu kullanır.</p>
+  <button class="buyuk ana" id="ogT">Dönüşü telefonla öğret</button><p class="ipucu" style="margin-top:8px">En doğrusu bu. Telefonu üstüme koyarsın, jiroskopla kendim ölçerim.</p>
+  <label class="kaydir" id="dn"><input type="range" min="0.6" max="6" step="0.05" aria-label="Dönüş süresi"><span class="dolu"></span><b>Elle ayar, 90°</b><em></em></label><button class="buyuk" id="dnT">90° dön ve bak</button><p class="ipucu" style="margin-top:8px">Az dönüyorsa artır, çok dönüyorsa azalt.</p>
   <button class="buyuk" id="yonT">Yön kontrolünü tekrarla</button>
   <h3>Mebo</h3><button class="satir" id="unut"><span>Beni unut<small>${kisi.ad ? temiz(kisi.ad) + ' adını' : 'Tanıştığınız günü'} ve sevgisini sıfırlar.</small></span></button>`);
-  $$('#yaprak [data-k]').forEach((b) => { b.onclick = () => { const k = b.getAttribute('data-k'); ayar[k] = !ayar[k]; b.setAttribute('aria-checked', String(ayar[k])); ses.acik = ayar.konus; if (!ayar.konus) ses.sus(); if (k === 'aktifBuzzer') robot.korna(kornaHz(), 250); ayarYaz(); }; });
-  kaydirici('#fc', 'frenCm', (v) => v + ' cm'); kaydirici('#tr', 'trim', (v) => (v ? (v > 0 ? 'sağa +' : 'sola ') + v : 'orta')); kaydirici('#dn', 'don90', (v) => v + ' ms');
+  $$('#yaprak [data-k]').forEach((b) => { b.onclick = () => { const k = b.getAttribute('data-k'); if (k === 'kenar' && !ayar.kenar && mebo() && ((ayar.siyah && robot.d.cizgi === 7) || (!ayar.siyah && robot.d.cizgi === 0))) { b.querySelector('small').textContent = 'Zemin koyu görünüyor. Beni açık renk bir masaya koyup yeniden dene.'; return; } ayar[k] = !ayar[k]; b.setAttribute('aria-checked', String(ayar[k])); ses.acik = ayar.konus; if (!ayar.konus) ses.sus(); if (k === 'aktifBuzzer') robot.korna(kornaHz(), 250); ayarYaz(); }; });
+  kaydirici('#fc', 'frenCm', (v) => v + ' cm'); kaydirici('#tr', 'trim', (v) => (v ? (v > 0 ? 'sağa +' : 'sola ') + v : 'orta')); kaydirici('#dn', 'donB', (v) => Math.round(ayar.donA + v * 90) + ' ms'); $('#ogT').onclick = () => { if (mebo()) ogrenYaprak(); };
   $('#dnT').onclick = () => kos({ k: 'soz', adim: [{ t: 'don', y: 1, der: 90 }] });
   $('#yonT').onclick = yonYaprak;
   $('#unut').onclick = () => { kisi.ad = ''; kisi.sevgi = 50; kisi.ilk = Date.now(); kisi.yaz(); yaprakKapat(); soyle('Pardon, tanışıyor muyduk?', { yuz: 'merak' }); };
@@ -568,5 +651,5 @@ window.meboTest = async () => {
     await simAc(); await ta(() => mebo(), 4000, 'yeniden bağlanma'); console.log('MEBO TEST TAMAM'); return true;
   } catch (e) { console.log('MEBO TEST HATA ' + e.message); return false; }
 };
-window.meboIc = { robot, ayar, emir, sekme, kos, HAZIR, tara, yuz, kisi, get dunya() { return dunya; }, odaGoster, modAc, durdur };
+window.meboIc = { algi, jiroAc, ogren, get ozel() { return ozel; }, robot, ayar, emir, sekme, kos, HAZIR, tara, yuz, kisi, get dunya() { return dunya; }, odaGoster, modAc, durdur };
 sekme('basla'); yenile(); console.log('MEBO HAZIR');

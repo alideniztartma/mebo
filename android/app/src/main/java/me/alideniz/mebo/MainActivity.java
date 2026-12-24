@@ -37,6 +37,10 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.widget.TextView;
 
 import java.util.Locale;
@@ -96,7 +100,13 @@ public final class MainActivity extends Activity {
         tarama.bitir();
         if (ses.dinliyor()) { ses.birak(); js("sozhata", Mantik.js("arkaplan")); }
         ses.sus();
+        SensorManager m = (SensorManager) getSystemService(SENSOR_SERVICE);
+        if (m != null) m.unregisterListener(jiroDinle);
         super.onStop();
+    }
+    @Override protected void onStart() {
+        super.onStart();
+        if (jiroAcik) jiroAc(true);
     }
     @Override protected void onDestroy() {
         kapandi = true;
@@ -242,6 +252,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void dinlemeyiBirak() { ui.post(new Runnable() { @Override public void run() { mikBekliyor = false; ses.birak(); } }); }
         @JavascriptInterface public void konus(final String s) { ui.post(new Runnable() { @Override public void run() { if (!kapandi) ses.konus(s); } }); }
         @JavascriptInterface public void sus() { ui.post(new Runnable() { @Override public void run() { ses.sus(); } }); }
+        @JavascriptInterface public void jiro(final boolean ac) { ui.post(new Runnable() { @Override public void run() { if (!kapandi) jiroAc(ac); } }); }
         @JavascriptInterface public void titre(final int ms) { ui.post(new Runnable() { @Override public void run() { titret(ms); } }); }
         @JavascriptInterface public void renk(final String hex) { ui.post(new Runnable() { @Override public void run() {
             Integer r = Mantik.renk(hex);
@@ -257,6 +268,36 @@ public final class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE));
             else v.vibrate(ms);
         } catch (RuntimeException e) { /* titreşim olmasa da olur */ }
+    }
+
+    /* ---------------------------- jiroskop ------------------------------ */
+    // Telefon robotun üstündeyken: yer çekimi ekseni etrafındaki dönüş (derece, saat yönünün tersi artı)
+    private boolean jiroAcik;
+    private double jiroAci;
+    private long jiroZaman, jiroGitti;
+    private final float[] yukari = { 0, 0, 9.81f };
+    private final SensorEventListener jiroDinle = new SensorEventListener() {
+        @Override public void onAccuracyChanged(Sensor s, int d) { }
+        @Override public void onSensorChanged(SensorEvent e) {
+            if (e.sensor.getType() != Sensor.TYPE_GYROSCOPE) { for (int i = 0; i < 3; i++) yukari[i] = yukari[i] * 0.95f + e.values[i] * 0.05f; return; }
+            if (jiroZaman != 0) {
+                double b = Math.sqrt(yukari[0] * yukari[0] + yukari[1] * yukari[1] + yukari[2] * yukari[2]);
+                double w = b < 1 ? 0 : (e.values[0] * yukari[0] + e.values[1] * yukari[1] + e.values[2] * yukari[2]) / b;
+                jiroAci += Math.toDegrees(w) * Math.min(0.1, (e.timestamp - jiroZaman) / 1e9);
+            }
+            jiroZaman = e.timestamp;
+            if (e.timestamp - jiroGitti > 18000000L) { jiroGitti = e.timestamp; js("jiro", String.format(Locale.ROOT, "%.2f", jiroAci)); }
+        }
+    };
+    private void jiroAc(boolean ac) {
+        SensorManager m = (SensorManager) getSystemService(SENSOR_SERVICE);
+        if (m == null) return;
+        m.unregisterListener(jiroDinle);
+        jiroAcik = ac; jiroZaman = 0; if (!ac) return;
+        Sensor g = m.getDefaultSensor(Sensor.TYPE_GYROSCOPE), a = m.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+        if (g == null || a == null) { jiroAcik = false; return; }
+        m.registerListener(jiroDinle, a, SensorManager.SENSOR_DELAY_GAME);
+        m.registerListener(jiroDinle, g, SensorManager.SENSOR_DELAY_GAME);
     }
 
     /* ---------------------------- Bluetooth ----------------------------- */

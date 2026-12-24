@@ -17,7 +17,7 @@ export class Robot {
   haber(ad, v) { (this.dinleyen[ad] || []).forEach((f) => { try { f(v); } catch (e) { console.error(e); } }); }
   sifirla() {
     this.tur = null;                // null, 'tanisma', 'mebo', 'temel'
-    this.d = { cm: null, cizgi: 0, sol: 0, sag: 0, mod: 0, engel: false, acil: false, bozuk: 0, t: 0 };
+    this.d = { cm: null, cizgi: 0, sol: 0, sag: 0, mod: 0, engel: false, kenar: false, acil: false, bozuk: 0, t: 0 };
     this.istek = null;              // elle sürüş isteği [sol, sag]
     this.gercek = [0, 0];           // yumuşatılmış, en son gönderilen
     this.kilit = false;             // acil durdurma isteği (uygulama tarafı)
@@ -89,7 +89,7 @@ export class Robot {
     } else if (p[0] === 'T' && n.length >= 7) {
       if (this.tur !== 'mebo') return;
       const eski = this.d;
-      this.d = { cm: n[0], cizgi: n[1], sol: n[2], sag: n[3], mod: n[4], engel: !!(n[5] & 1), acil: !!(n[5] & 2), bozuk: n[6], t: simdi };
+      this.d = { cm: n[0], cizgi: n[1], sol: n[2], sag: n[3], mod: n[4], engel: !!(n[5] & 1), acil: !!(n[5] & 2), kenar: !!(n[5] & 8), bozuk: n[6], t: simdi };
       if (this.d.acil && !eski.acil && !this.kilitAc) this.kilit = true;
       if (!this.d.acil && this.kilitAc) this.kilitAc = 0;
       this.haber('veri', this.d);
@@ -169,7 +169,7 @@ export class Robot {
   sureli(l, r, ms) { if (this.tur !== 'mebo' || this.kilit) return; this.istek = null; this.durTekrar = 0; this.komut(`D,${l},${r},${ms}`); }
   korna(hz, ms) { if (this.tur === 'mebo') this.komut(`H,${hz},${ms}`); }
   melodi(no) { if (this.tur === 'mebo') this.komut(`N,${no}`); }
-  ayarGonder() { const a = this.ayar; if (this.tur === 'mebo') this.komut(`K,${a.fren ? 1 : 0},${a.frenCm},${a.siyah ? 1 : 0},${a.motor},${a.trim}`); }
+  ayarGonder() { const a = this.ayar; if (this.tur === 'mebo') this.komut(`K,${(a.fren ? 1 : 0) + (a.kenar ? 2 : 0)},${a.frenCm},${a.siyah ? 1 : 0},${a.motor},${a.trim}`); }
   sessiz() { return this.tur === 'mebo' && this.d.t && Date.now() - this.d.t > 1200; }
 }
 

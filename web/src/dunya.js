@@ -32,10 +32,13 @@ export function isin(x, y, a, kutular, en, boy) {
 }
 
 export class Dunya {
-  constructor(modul) {
-    this.modul = modul;
+  /* ornek: WebAssembly.Instance (telefonda eşzamansız açılır) ya da Module (testlerde) */
+  constructor(ornek) {
+    this.r = (ornek instanceof WebAssembly.Module ? new WebAssembly.Instance(ornek, {}) : ornek).exports;
+    this.ilk = new Uint8Array(this.r.memory.buffer).slice();   // sıfırlamak için temiz bellek
     this.oda = { ...ODA, kutular: ODA.kutular.map((k) => k.slice()) };
     this.sensorVar = true;
+    this.solZayif = 1; this.kayma = 1;   // testlerde: güçsüz sol motor, patinaj
     this.siyahPist = false;              // false: siyah zemin beyaz çizgi
     this.bagli = true;                   // Bluetooth hattı
     this.onVeri = null;
@@ -43,8 +46,7 @@ export class Dunya {
   }
   sifirla(x = 150, y = 190, a = 0) {
     Object.assign(this, { x, y, a, vl: 0, vr: 0, t: 0, eskiTrig: 0, dusus: null, yankiAc: -1, yankiKap: -1, carpti: false, iz: [] });
-    this.ornek = new WebAssembly.Instance(this.modul, {});
-    this.r = this.ornek.exports;
+    new Uint8Array(this.r.memory.buffer).set(this.ilk);
     this.r.basla();
   }
   pisteKoy() { const p = PIST; this.x = p.x; this.y = p.y + p.boy / 2 + 12; this.a = 0; this.vl = this.vr = 0; this.iz = []; }
@@ -77,8 +79,8 @@ export class Dunya {
     // motorlar: D6 sol ileri, D5 sol geri, D9 sağ ileri, D10 sağ geri
     const hiz = (i, g) => { const v = r.guc(i) - r.guc(g), m = Math.abs(v); return m < 45 ? 0 : Math.sign(v) * (m - 25) * 0.27; };
     const dt = us / 1e6, k = 1 - Math.exp(-dt / 0.045);
-    this.vl += (hiz(6, 5) - this.vl) * k; this.vr += (hiz(9, 10) - this.vr) * k;
-    const v = (this.vl + this.vr) / 2, w = (this.vl - this.vr) / 10;
+    this.vl += (hiz(6, 5) * this.solZayif - this.vl) * k; this.vr += (hiz(9, 10) - this.vr) * k;
+    const v = (this.vl + this.vr) / 2, w = (this.vl - this.vr) / 10 * this.kayma;
     this.a += w * dt;
     const nx = this.x + Math.sin(this.a) * v * dt, ny = this.y - Math.cos(this.a) * v * dt, R = 9;
     const bos = (x, y) => x > R && y > R && x < this.oda.en - R && y < this.oda.boy - R &&

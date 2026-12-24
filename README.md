@@ -2,7 +2,7 @@
 
 Mebo, Arduino Uno'lu okul robotunu Android telefondan ya da web tarayıcısından süren, yüzü olan bir kontrol uygulaması ve robot yazılımıdır.
 
-> **Fiziksel robotta henüz denenmedi.** Testler sanal Uno ve simülatörde yapıldı.
+> 4.0 gerçek robotta çalıştı. 4.1'deki yenilikler sanal Uno ve simülatörde test edildi, gerçek robotta henüz denenmedi.
 
 ## Kurulum
 
@@ -44,9 +44,10 @@ Robot olmadan denemek için **Simülatörü aç**'a dokun.
 | Korna | Korna, piyano, kısa melodiler |
 | Acil durdurma | Büyük **DUR** düğmesi |
 | Çarpışma freni | Önde engel varsa ileri gitmez |
-| Modlar | Çizgi izle, engelden kaç, elini takip et, gez, nöbet |
+| Canlı Mebo | Evcil hayvan gibi gezer, koklar, oynar, irkilir, uyur, elini burnuna tutunca mırlar |
+| Modlar | Çizgi izle, engelden kaç, elini takip et, nöbet |
 | Sensör ekranı | Mesafe, çizgi sensörü, motor gücü, radar |
-| Numaralar | Dans, kare, selam, topaç |
+| Numaralar | Dans, kare, selam, topaç. Telefonu robotun üstüne koyunca dönüşler jiroskopla ölçülür |
 | Makrolar | Sürüşü kaydet ya da blokla program yaz |
 | Mebo | Animasyonlu yüz, dokununca tepki, sesli cevap |
 | Simülatör | Aynı Arduino kodunu sanal robotta çalıştırır |
@@ -109,15 +110,15 @@ Hız 9600 baud.
 
 | Komut | Anlamı |
 |---|---|
-| `?` | Tanış. Cevap: `#I,MEBO,4.0` |
+| `?` | Tanış. Cevap: `#I,MEBO,4.1` |
 | `M,sol,sag` | Motor gücü, -255 ile 255 arası |
 | `D,sol,sag,ms` | Süreli hareket, en çok 1500 ms |
 | `A,mod,guc` | 0 dur, 1 çizgi, 2 kaç, 3 takip |
 | `Q,adim,ms,guc` | Dönerek tarama |
 | `H,hz,ms` | Korna |
-| `N,no` | Melodi, 0 ile 5 arası |
+| `N,no` | Ses, 0 ile 15 arası |
 | `X` / `Z` | Acil dur / kilidi aç |
-| `K,fren,cm,siyah,motor,trim` | Ayarlar. Açılıştan sonra gelmeden `M D A Q` çalışmaz |
+| `K,fren,cm,siyah,motor,trim` | Ayarlar (fren: 1 açık, +2 masa kenarı koruması). Açılıştan sonra gelmeden `M D A Q` çalışmaz |
 | `P,n` | Yaşıyor mu. Cevap: `#O,n` |
 
 Robotun gönderdiği satırlar (sonlarında `*TOPLAM` vardır):
@@ -129,7 +130,7 @@ Robotun gönderdiği satırlar (sonlarında `*TOPLAM` vardır):
 | `#E,kod` | Olay |
 
 - `cm`: 0 önü açık, -1 sensör cevap vermiyor.
-- Olay kodları: 1 buton, 2 bağlantı sustu, 3 çizgi yok, 4 sıkıştı, 5 sensör yok, 6 süre bitti, 7 kilit açıldı, 8 ayar iste.
+- Olay kodları: 1 buton, 2 bağlantı sustu, 3 çizgi yok, 4 sıkıştı, 5 sensör yok, 6 süre bitti, 7 kilit açıldı, 8 ayar iste, 9 elini kaybettim.
 
 Toplamı tutmayan komut uygulanmaz.
 

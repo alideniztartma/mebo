@@ -22,6 +22,7 @@ typedef unsigned int uint32_t; typedef unsigned long size_t;
 #define abs(x) ((x) > 0 ? (x) : -(x))
 #define constrain(v, a, b) ((v) < (a) ? (a) : ((v) > (b) ? (b) : (v)))
 #define ISR(v) void v()
+#define pgm_read_byte(p) (*(const uint8_t *)(p))
 #define memcpy_P(d, s, n) __builtin_memcpy(d, s, n)
 class __FlashStringHelper;
 extern uint8_t TCCR0B, TCCR1B, PCICR, PCMSK2, simPin[20];
