@@ -10,8 +10,8 @@ android {
         applicationId 'me.alideniz.mebo'
         minSdk 24
         targetSdk 34
-        versionCode 440
-        versionName '4.4'
+        versionCode 441
+        versionName '4.4.1'
     }
 
     // Arayüz: web/ altında üretilen tek dosyalık sayfa

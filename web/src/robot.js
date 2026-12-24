@@ -113,7 +113,7 @@ export class Robot {
   tik() {
     if (!this.hat) return;
     const n = ++this.sayac, s = Date.now();
-    if (s - this.sonTik > 1000) this.sonVeri = s;    // telefon uyumuştu: bekleyen veriler gelsin
+    if (s - this.sonTik > 300) this.sonVeri = s;     // telefon uyumuş ya da zamanlayıcıyı seyreltmiş: robot da az yoklandığı için susar, kopma sayma
     this.sonTik = s;
     // Modül kapanıp açılınca telefon bunu 5-20 saniye fark etmez; beklemeden kapatıp yeniden bağlan
     if (this.tur === 'mebo' && s - this.sonVeri > SUSMA) { const h = this.hat; this.koptu('sustu'); h.kapat(); return; }
