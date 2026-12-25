@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { Dunya } from '../web/src/dunya.js';
 import { Robot } from '../web/src/robot.js';
-const modul = new WebAssembly.Module(readFileSync(new URL('../sim/robot.wasm', import.meta.url)));
+const modul = new WebAssembly.Module(readFileSync(new URL(process.env.ROBOT || '../sim/robot.wasm', import.meta.url)));
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 let kaldi = 0; const ok = (a, s, b = '') => { if (!s) kaldi++; console.log((s ? '  ✓ ' : '  ✗ ') + a + (b !== '' ? `  (${b})` : '')); };
 async function dene(kayip, bozuk, gecikme) {

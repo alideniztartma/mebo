@@ -53,6 +53,9 @@ final class BleHat {
     private int yazmaTuru, deneme, nesil, yazmaNo, hata;
     private Paket ucusta;
     private long sonrakiYazma;
+    private int oku_ozellik, abone;
+    private int tazeleHakki = 3;                       // CCCD'ye hiç yanıt vermeyen modülde sürüşü boşuna bekletme
+    private boolean aboneUcusta, tazelenecek;
     private boolean hazirlaniyor, acik, kapaniyor, durduruyor, bitti, pompaBekliyor;
 
     BleHat(Context ctx, Handler ui, BluetoothDevice cihaz, Dinleyici d) {
@@ -83,9 +86,8 @@ final class BleHat {
         @Override public void onServicesDiscovered(final BluetoothGatt g, final int durum) {
             ui.post(new Runnable() { @Override public void run() { if (g == gatt) servisler(durum); } });
         }
-        @Override public void onDescriptorWrite(final BluetoothGatt g, BluetoothGattDescriptor d, int durum) {
-            // Bazı kopyalar CCCD yazmasına hata dönse de bildirim gönderir; el sıkışma sayfada doğrulanır
-            ui.post(new Runnable() { @Override public void run() { if (g == gatt) hazir(); } });
+        @Override public void onDescriptorWrite(final BluetoothGatt g, BluetoothGattDescriptor d, final int durum) {
+            ui.post(new Runnable() { @Override public void run() { if (g == gatt) aboneBitti(durum); } });
         }
         @Override public void onCharacteristicWrite(final BluetoothGatt g, BluetoothGattCharacteristic c, final int durum) {
             ui.post(new Runnable() { @Override public void run() { if (g == gatt && ucusta != null) yazmaBitti(durum == BluetoothGatt.GATT_SUCCESS); } });
@@ -129,20 +131,40 @@ final class BleHat {
         oku = (BluetoothGattCharacteristic) secim.oku.asil;
         yaz = (BluetoothGattCharacteristic) secim.yaz.asil;
         yazmaTuru = Mantik.yazmaTuru(secim.yaz.ozellik);
-        boolean bekle = false;
+        oku_ozellik = secim.oku.ozellik; abone = 0; aboneUcusta = false;
+        aboneOl();
+    }
+    /** Robotun sesini açar. Tutmazsa iki kez daha dener: abonelik açılmazsa robot sağlamken sessiz görünür. */
+    private void aboneOl() {
+        boolean var = true, bekle = false;
+        abone++;
         try {
             gatt.setCharacteristicNotification(oku, true);
             BluetoothGattDescriptor d = oku.getDescriptor(CCCD);
-            if (d != null) {
-                byte[] v = (secim.oku.ozellik & Mantik.BILDIR) != 0
-                    ? BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE : BluetoothGattDescriptor.ENABLE_INDICATION_VALUE;
-                bekle = descriptorYaz(d, v);
-            }
+            var = d != null;
+            if (var) bekle = descriptorYaz(d, (oku_ozellik & Mantik.BILDIR) != 0
+                ? BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE : BluetoothGattDescriptor.ENABLE_INDICATION_VALUE);
         } catch (RuntimeException e) { bekle = false; }
-        if (!bekle) { hazir(); return; }
-        final int n = nesil;
-        ui.postDelayed(new Runnable() { @Override public void run() { if (n == nesil) hazir(); } }, 1500);
+        if (!var) { hazir(); return; }
+        if (!bekle) { aboneTekrar(); return; }
+        aboneUcusta = true;
+        final int n = nesil, a = abone;
+        ui.postDelayed(new Runnable() { @Override public void run() { if (n == nesil && a == abone && aboneUcusta) { aboneUcusta = false; tazeleHakki--; aboneSon(); } } }, acik ? 300 : 1500);
     }
+    private void aboneBitti(int durum) {
+        if (!aboneUcusta) return;
+        aboneUcusta = false;
+        if (durum == BluetoothGatt.GATT_SUCCESS) aboneSon(); else aboneTekrar();
+    }
+    private void aboneTekrar() {
+        // Bazı kopyalar hata dönse de bildirim gönderir; hak bitince yine açılır, el sıkışma sayfada doğrulanır
+        if (acik || abone >= 3) { aboneSon(); return; }
+        final int n = nesil;
+        ui.postDelayed(new Runnable() { @Override public void run() { if (n == nesil && gatt != null && oku != null) aboneOl(); } }, 200);
+    }
+    private void aboneSon() { if (acik) pompala(); else hazir(); }
+    /** Bağlıyken aboneliği yeniden yazar; sıradaki yazmayla çakışmasın diye kuyruğa saygılıdır. */
+    void tazele() { if (acikMi() && !aboneUcusta && tazeleHakki > 0) { tazelenecek = true; pompala(); } }
     @SuppressWarnings("deprecation")
     private boolean descriptorYaz(BluetoothGattDescriptor d, byte[] v) {
         if (Build.VERSION.SDK_INT >= 33) return gatt.writeDescriptor(d, v) == 0;
@@ -197,7 +219,9 @@ final class BleHat {
     private void birak(Paket p) { if (p != null && p.haberli && !kapaniyor && !bitti) dinleyici.yazildi(this); }
 
     private void pompala() {
-        if (ucusta != null || pompaBekliyor || gatt == null || !acik || bitti || kuyruk.isEmpty()) return;
+        if (ucusta != null || (aboneUcusta && !(!kuyruk.isEmpty() && kuyruk.peekFirst().durdurma)) || pompaBekliyor || gatt == null || !acik || bitti) return;
+        if (tazelenecek && !kapaniyor && (kuyruk.isEmpty() || !kuyruk.peekFirst().durdurma)) { tazelenecek = false; aboneOl(); if (aboneUcusta) return; }
+        if (kuyruk.isEmpty()) return;
         long kalan = sonrakiYazma - SystemClock.uptimeMillis();
         if (kalan > 0) {
             pompaBekliyor = true;

@@ -62,6 +62,7 @@ function durum() {
   if (robot.tur === 'tanisma') return ['ara', 'uyan', 'Uyanıyorum…'];
   if (robot.kilit) return ['acil', 'acil', 'Acil durdum. Devam etmek için kilidi aç.'];
   const temel = sim ? 'sim' : 'bagli';
+  if (robot.kor && !robot.istek && !robot.d.mod) return [temel, 'merak', 'Komutların gidiyor ama robotun sesini duyamıyorum. Sensörsüz sürüyorum.'];
   if (robot.sessiz()) return ['ara', 'endise', 'Robottan ses gelmiyor.'];
   if (robot.tur === 'temel') return [temel, robot.istek ? 'surus' : 'mutlu', robot.istek ? 'Gidiyorum.' : 'Robotta fabrika yazılımı var. Şimdilik sadece yön verebilirsin.'];
   if (ozel && ozel.tur === 'nobet') return ['oto', 'oto', ozel.yazi || 'Nöbetteyim.'];
@@ -144,7 +145,7 @@ $('#dur').addEventListener('click', (e) => { if (e.detail === 0) acil(); });    
 function durdur() { ozelDur(); robot.dur(); }
 
 /* ---------- bağlantı ---------- */
-let sonCihaz = null, denemeNo = 0, yeniden = false, devamTur = null, baglandiT = 0, sonHareket = 0;
+let ilkTanisma = false, sonCihaz = null, denemeNo = 0, yeniden = false, devamTur = null, baglandiT = 0, sonHareket = 0;
 /* ---------- kopma günlüğü: neden koptuğunu tahmin etmek için ---------- */
 let kopma = depo.oku('kopma', []).filter((k) => Date.now() - k.t < 864e5);
 const kopmaYaz = () => depo.yaz('kopma', kopma.slice(-30));
@@ -163,6 +164,7 @@ function teshis() {
 const sonKopma = () => { const k = kopma[kopma.length - 1]; return k ? `<p class="ipucu" style="text-align:left">Son kopma: ${temiz(k.neden)}${k.sure ? `, bağlandıktan ${Math.round(k.sure / 1000)} saniye sonra` : ''}${k.volt ? `, gerilim en az ${(k.volt.enAz / 1000).toFixed(1).replace('.', ',')} V` : ''}.</p>` : ''; };
 async function baglan(hat, yazi, yokla) {
   const no = ++denemeNo; araniyor = yazi || 'Robota bağlanıyorum…'; yaprakKapat(); yenile();
+  hat.tanidik = !!hat.kimlik && depo.oku('tanidik', []).includes(hat.kimlik);
   try { await hat.ac(); if (no !== denemeNo) { hat.kapat(); return false; } araniyor = null; baglandiT = Date.now(); await robot.baglan(hat, yokla); yenile(); return true; }
   catch (e) {
     if (no !== denemeNo) return false;
@@ -225,22 +227,23 @@ $('#bag').onclick = () => {
   if (araniyor) { denemeNo++; araniyor = null; yeniden = false; yenile(); return; }
   const tn = sim ? null : teshis();
   if (!robot.hat) { robotaBaglan(); return; }
-  yaprak(`<h2>${sim ? 'Simülatör' : temiz(robot.hat.ad || 'Robot')}</h2><p>${sim ? 'Sanal robot, Arduino’ya yüklediğin yazılımın aynısını çalıştırır.' : mebo() ? `Mebo yazılımı ${robot.surum}. Gecikme ${robot.gecikme === null ? 'ölçülüyor' : robot.gecikme + ' ms'}. Yolda bozulan satır: ${robot.d.bozuk}.${robot.volt ? ` Besleme yaklaşık ${(robot.volt.mv / 1000).toFixed(1).replace('.', ',')} V${robot.volt.tavan < 255 ? ', zayıf olduğu için motor gücünü kısıyorum' : ''}.` : ''}` : 'Robotta fabrika yazılımı var. Hız, sensör ve modlar için mebo_robot.ino dosyasını yükle.'}</p>${tn ? `<h3>Neden kopuyor?</h3><p class="ipucu" style="text-align:left;font-size:15px;margin-bottom:12px">${tn.y}</p>${sonKopma()}${tn.pil && !ayar.pil ? '<button class="buyuk ana" id="pilK">Gücü kıs, pili koru</button>' : ''}<button class="buyuk" id="gunS">Kopma günlüğünü sil</button>` : ''}<button class="buyuk" id="kes">Bağlantıyı kes</button>`);
+  yaprak(`<h2>${sim ? 'Simülatör' : temiz(robot.hat.ad || 'Robot')}</h2><p>${sim ? 'Sanal robot, Arduino’ya yüklediğin yazılımın aynısını çalıştırır.' : robot.kor ? 'Bağlıyım ve komutlar gidiyor, ama robottan cevap gelmiyor. Sürüş, korna, melodi ve DUR çalışır; sensör isteyenler çalışmaz. Robotu kapatıp aç, HM-10’u soketine iyice bastır, pilleri kontrol et.' : mebo() ? `Mebo yazılımı ${robot.surum}. Gecikme ${robot.gecikme === null ? 'ölçülüyor' : robot.gecikme + ' ms'}. Yolda bozulan satır: ${robot.d.bozuk}.${robot.volt ? ` Besleme yaklaşık ${(robot.volt.mv / 1000).toFixed(1).replace('.', ',')} V${robot.volt.tavan < 255 ? ', zayıf olduğu için motor gücünü kısıyorum' : ''}.` : ''}` : 'Robot yalnız fabrika yazılımının cevabını verdi. Robotta Mebo varsa kapatıp aç ve yeniden bağlan.'}</p>${tn ? `<h3>Neden kopuyor?</h3><p class="ipucu" style="text-align:left;font-size:15px;margin-bottom:12px">${tn.y}</p>${sonKopma()}${tn.pil && !ayar.pil ? '<button class="buyuk ana" id="pilK">Gücü kıs, pili koru</button>' : ''}<button class="buyuk" id="gunS">Kopma günlüğünü sil</button>` : ''}<button class="buyuk" id="kes">Bağlantıyı kes</button>`);
   if ($('#pilK')) $('#pilK').onclick = () => { ayar.pil = true; ayarYaz(); yaprakKapat(); soyle('Tamam, motorları daha az zorlayacağım.', { sessiz: true }); };
   if ($('#gunS')) $('#gunS').onclick = () => { kopma = []; kopmaYaz(); yaprakKapat(); };
   $('#kes').onclick = () => { yaprakKapat(); ozelDur(); robot.kapat(); };
 };
 robot.on('koptu', async ({ neden, tur, volt }) => {
   const eskiTur = ozel && (ozel.tur === 'gez' || ozel.tur === 'hiper') ? ozel.tur : null;
-  ozelDur(); laf = null; const c = sonCihaz;
+  ozelDur(); laf = null; const c = sonCihaz, sagir = neden === 'sagir';
   radar.bitir(); $('#tara').disabled = false;
   if (neden === 'kapatildi') { arkaKur(); basNot('Robotun anahtarını ve telefonun Bluetooth’unu aç.'); yenile(); return; }
-  titre(200); yuz.an('endise', 3);
+  if (!sagir) { titre(200); yuz.an('endise', 3); }
   if (neden === 'kopardin') { dunya.artan = 200; basNot('Bağlantıyı kopardın. Sanal robot kendi kendine durdu.'); yenile(); return; }
   basNot(tur === 'temel' ? 'Bağlantı koptu. Fabrika yazılımında robot kendisi durmaz, gerekirse anahtarından kapat.' : 'Bağlantı koptu. Robot kendini durdurur.');
   if (!c) return;
-  kopma.push({ t: Date.now(), neden, sure: Date.now() - baglandiT, hareket: Date.now() - sonHareket < 1200, volt }); kopmaYaz();
-  const b = Date.now(), Y = 'Bağlantı koptu, geri bağlanıyorum…'; yeniden = true; devamTur = eskiTur;
+  if (!sagir) ilkTanisma = false; else if (!yeniden) ilkTanisma = true;
+  if (!sagir) kopma.push({ t: Date.now(), neden, sure: Date.now() - baglandiT, hareket: Date.now() - sonHareket < 1200, volt }); kopmaYaz();
+  const b = Date.now(), Y = sagir ? 'Robotu uyandırıyorum…' : 'Bağlantı koptu, geri bağlanıyorum…'; yeniden = true; devamTur = eskiTur;
   for (let i = 0; Date.now() - b < 180000; i++) {                 // ekran değişmeden, hemen ve ısrarla
     const no = denemeNo; araniyor = Y; yenile(); await bekle([120, 350, 700, 1200][i] || 2000);
     if (no !== denemeNo || robot.hat || !araniyor) { if (!robot.hat) yeniden = false; return; }
@@ -249,8 +252,11 @@ robot.on('koptu', async ({ neden, tur, volt }) => {
   yeniden = false; araniyor = null; arkaKur(); const t = teshis(); if (t) basNot(t.y); yenile();
 });
 robot.on('sifirlandi', () => { const k = kopma[kopma.length - 1]; if (k && Date.now() - k.t < 90000) k.sifir = true; else if (!sim) kopma.push({ t: Date.now(), neden: 'sifir', sifir: true, hareket: true }); kopmaYaz(); });
+robot.on('duyuldu', () => { tanidikYaz(); arkaKur(); soyle('Seni duyuyorum!', { yuz: 'gulme', sessiz: true }); });
+function tanidikYaz() { const k = robot.hat && robot.hat.kimlik; if (!k || sim || !mebo() || robot.kor) return; const l = depo.oku('tanidik', []); if (!l.includes(k)) depo.yaz('tanidik', [...l, k].slice(-20)); }
 robot.on('hazir', () => {
-  arkaKur();
+  arkaKur(); tanidikYaz();
+  if (yeniden && ilkTanisma) { yeniden = false; devamTur = null; } ilkTanisma = false;
   if (yeniden) {                                                 // kopmadan dönüş: selam yok, kaldığı yerden
     yeniden = false; const d = devamTur; devamTur = null; soyle('Geri geldim!', { yuz: 'gulme', sessiz: true });
     setTimeout(() => {
@@ -260,7 +266,7 @@ robot.on('hazir', () => {
     }, 1200); return;
   }
   kisi.ilgi(); uyuyor = false; yuz.an('gulme', 1.8); titre(30);
-  if (mebo() && !sim && parseFloat(robot.surum) < 4.4) { yaprak(`<h2>Robotun yazılımını yenile</h2><p>Robotta ${temiz(robot.surum)} var. 4.4, pil zayıflayınca motorları kısarak Bluetooth kopmasını azaltır ve robotun gerilimini ölçer. HM-10’u çıkar, yeni mebo_robot.ino dosyasını yükle, modülü geri tak.</p><button class="buyuk ana" id="eskiT">Tamam</button>`); $('#eskiT').onclick = yaprakKapat; }
+  if (mebo() && !sim && parseFloat(robot.surum) < 4.1) { yaprak(`<h2>Robotun yazılımını yenile</h2><p>Robotta ${temiz(robot.surum)} var. Elini kovalama, hayvan sesleri ve masa kenarı koruması 4.1 ile geldi. HM-10’u çıkar, yeni mebo_robot.ino dosyasını yükle, modülü geri tak.</p><button class="buyuk ana" id="eskiT">Tamam</button>`); $('#eskiT').onclick = yaprakKapat; }
   if (mebo()) { const s = kisi.selam(); setTimeout(() => soyle(s, { yuz: 'mutlu' }), 500); }
   if (mebo() && !sim && !ayar.yonTamam) setTimeout(yonYaprak, 1800);
 });

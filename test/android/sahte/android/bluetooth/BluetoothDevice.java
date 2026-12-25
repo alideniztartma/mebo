@@ -7,7 +7,7 @@ public class BluetoothDevice {
     public Handler ui; public List<BluetoothGattService> servisler = new ArrayList<BluetoothGattService>();
     public List<String> yazilan = new ArrayList<String>(); public List<Long> anlar = new ArrayList<Long>();
     public List<BluetoothGatt> gattlar = new ArrayList<BluetoothGatt>();
-    public int hata133, cccdDurum, yazmaDurum, yazmaSure = 5, reddet, cakisma, sonTur; public boolean yanitsiz, sessiz;
+    public int cccdHata, cccdSay; public boolean abone; public int hata133, cccdDurum, yazmaDurum, yazmaSure = 5, reddet, cakisma, sonTur; public boolean yanitsiz, sessiz;
     public BluetoothGatt connectGatt(Context c, boolean o, BluetoothGattCallback cb, int t) {
         final BluetoothGatt g = new BluetoothGatt(this, cb); gattlar.add(g);
         if (sessiz) return g;

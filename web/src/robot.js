@@ -4,13 +4,14 @@ import { cerceve, TOPLAM } from './dunya.js';
 
 export const MOD = { ELLE: 0, CIZGI: 1, KACIS: 2, TAKIP: 3, TARAMA: 4, SURELI: 5 };
 const SUSMA = 3000;                 // ms, hat açık görünüp hiç veri gelmiyorsa bağlantı ölmüştür
+const TAZELE = 1200, SAGIR = 3000;  // ms, tanışmada hiç ses yoksa önce aboneliği tazele, sonra hattı baştan aç
 const HARF = (l, r) => (!l && !r ? 'S' : l + r > 80 ? 'F' : l + r < -80 ? 'B' : l > r ? 'R' : 'L');
 
 export class Robot {
   constructor(ayar) {
     this.ayar = ayar;               // {fren, frenCm, siyah, motor, trim}
     this.dinleyen = {};
-    this.hat = null;
+    this.hat = null; this.sagirSay = 0;
     this.sifirla();
     this.zaman = setInterval(() => { try { this.tik(); } catch (e) { console.error(e); } }, 50);
   }
@@ -23,6 +24,8 @@ export class Robot {
     this.gercek = [0, 0];           // yumuşatılmış, en son gönderilen
     this.kilit = false;             // acil durdurma isteği (uygulama tarafı)
     this.kilitAc = 0;
+    this.kor = false;               // komutlar gidiyor ama robottan hiç ses gelmiyor
+    this.duydu = false; this.metin = false; this.tazelendi = false; this.surum = null;
     this.sayac = 0; this.durTekrar = 0; this.kuyruk = []; this.yaziyor = false; this.tampon = '';
     this.volt = null;               // {mv, enAz, tavan, t}: Uno'nun ölçtüğü 5V hattı (4.4+)
     this.sonVeri = Date.now(); this.sonTik = Date.now();
@@ -33,6 +36,7 @@ export class Robot {
     this.kapat(true);
     this.sifirla();
     this.hat = hat; this.yokla = !!yokla;
+    if (!yokla) this.sagirSay = 0;
     hat.onVeri = (s) => { if (this.hat === hat) this.gelen(s); };
     hat.onKop = (neden) => { if (this.hat === hat) { this.koptu(neden); } };
     this.tur = 'tanisma'; this.basla = Date.now();
@@ -75,7 +79,7 @@ export class Robot {
 
   /* ---- gelen satırlar ---- */
   gelen(s) {
-    this.sonVeri = Date.now(); this.tampon += s; if (s.indexOf('#') >= 0) this.kare = true;   // '#' fabrika yazılımında hiç geçmez: bozuk da gelse bu Mebo
+    this.sonVeri = Date.now(); this.duydu = true; this.tampon += s; if (/Dur|Ileri|Geri|Sag|Sol/.test(this.tampon)) this.metin = true; if (s.indexOf('#') >= 0) this.kare = true;   // '#' fabrika yazılımında hiç geçmez: bozuk da gelse bu Mebo
     if (this.tampon.length > 600) this.tampon = this.tampon.slice(-200);
     let i;
     while ((i = this.tampon.search(/[\r\n]/)) >= 0) {
@@ -90,9 +94,11 @@ export class Robot {
   satir(p) {
     const n = p.slice(1).map(Number), simdi = Date.now();
     if (p[0] === 'I') {
-      if (this.tur !== 'mebo') { this.tur = 'mebo'; this.surum = p[2]; if (this.yokla) { this.komut('M,0,0'); setTimeout(() => this.ayarGonder(), 220); } else this.ayarGonder(); this.haber('hazir'); }
+      this.sagirSay = 0;
+      if (this.kor) { this.kor = false; this.surum = p[2]; this.d.cm = null; this.ayarGonder(); this.haber('duyuldu'); }
+      else if (this.tur !== 'mebo') { this.tur = 'mebo'; this.surum = p[2]; if (this.yokla) { this.komut('M,0,0'); setTimeout(() => this.ayarGonder(), 220); } else this.ayarGonder(); this.haber('hazir'); }
     } else if (p[0] === 'T' && n.length >= 7) {
-      if (this.tur !== 'mebo') return;
+      if (this.tur !== 'mebo' || this.kor) return;     // tanışma satırı birazdan gelir
       const eski = this.d;
       this.d = { cm: n[0], cizgi: n[1], sol: n[2], sag: n[3], mod: n[4], engel: !!(n[5] & 1), acil: !!(n[5] & 2), kenar: !!(n[5] & 8), bozuk: n[6], t: simdi };
       if (this.d.bozuk !== eski.bozuk && eski.t) this.bozukT = simdi;   // hat bozuyorsa daha sık yinele
@@ -116,11 +122,25 @@ export class Robot {
     if (s - this.sonTik > 300) this.sonVeri = s;     // telefon uyumuş ya da zamanlayıcıyı seyreltmiş: robot da az yoklandığı için susar, kopma sayma
     this.sonTik = s;
     // Modül kapanıp açılınca telefon bunu 5-20 saniye fark etmez; beklemeden kapatıp yeniden bağlan
-    if (this.tur === 'mebo' && s - this.sonVeri > SUSMA) { const h = this.hat; this.koptu('sustu'); h.kapat(); return; }
+    if (this.tur === 'mebo' && !this.kor && s - this.sonVeri > SUSMA) { const h = this.hat; this.koptu('sustu'); h.kapat(); return; }
     if (this.tur === 'tanisma' || this.tur === 'temel') {
       const gecen = Date.now() - this.basla;
-      if (this.tur === 'tanisma' && gecen > (this.kare ? 8000 : 2600)) { this.tur = 'temel'; this.haber('hazir'); }
+      if (this.tur === 'tanisma') {
+        if (!this.duydu && !this.tazelendi && gecen > TAZELE) { this.tazelendi = true; if (this.hat.tazele) this.hat.tazele(); }
+        if (gecen > (this.kare ? 8000 : SAGIR)) {
+          // Fabrika yazılımı yalnız "Dur" gibi düz yazıyla cevap verir. Sessizlik fabrika demek değildir: abonelik açılmamış
+          // ya da kart geç uyanmıştır. Daha önce Mebo olarak tanıştığımız robot da fabrikaya dönmüş sayılmaz.
+          if (this.metin && !this.kare && !this.hat.tanidik) { this.tur = 'temel'; this.haber('hazir'); }
+          else if (!this.kare && this.hat.yenilenir && this.sagirSay < 1) { this.sagirSay++; const h = this.hat; this.koptu('sagir'); h.kapat(); return; }
+          else { this.tur = 'mebo'; this.kor = true; this.d.cm = -1; this.ayarGonder(); this.haber('hazir'); }
+        }
+      }
       if (n % (this.tur === 'temel' ? 40 : 5) === 0 && !this.istek) this.komut('?');
+    }
+    if (this.kor) {
+      if (n % 20 === 0) this.komut('?');
+      if (n % 100 === 0 && this.hat.tazele && !this.istek) this.hat.tazele();
+      if (this.kilitAc && s - this.kilitAc > 1500) this.kilitAc = 0;
     }
     if (this.kilit || this.durTekrar > 0) {
       if (n % 2 === 0) {
@@ -145,18 +165,22 @@ export class Robot {
     const g = this.istek.map((h, i) => {
       const o = this.gercek[i], fark = h - o;
       const hizlaniyor = Math.abs(h) > Math.abs(o) && h * o >= 0;
-      return hizlaniyor && Math.abs(fark) > 90 ? o + Math.sign(fark) * 90 : h;
+      if (this.nazik() && h * o < 0) return 0;       // 4.1 motoru yumuşatmaz: tersine dönmeden önce bir an bırak
+      const adim = this.nazik() && o ? 60 : 90;
+      return hizlaniyor && Math.abs(fark) > adim ? o + Math.sign(fark) * adim : h;
     }).map(Math.round);
     const degisti = g[0] !== this.gercek[0] || g[1] !== this.gercek[1];
     this.gercek = g;
-    if (this.tur === 'temel') { const h = HARF(...g); if (h !== this.harf || n % 8 === 0) this.ham(h, 'M'); this.harf = h; }
+    if (this.tur === 'temel') { this.komut(`M,${this.kis(g[0])},${this.kis(g[1])}`, 'M4'); const h = HARF(...g); if (h !== this.harf || n % 8 === 0) this.ham(h, 'M'); this.harf = h; }
     else if (this.tur === 'mebo' && (degisti || n % 4 === 0 || Date.now() - (this.bozukT || 0) < 5000 || (!g[0] && !g[1]))) this.komut(`M,${this.kis(g[0])},${this.kis(g[1])}`);   // aynıysa 200 ms'de bir: hat boğulmasın
+    if (this.kor) { const h = HARF(...g); if (h !== 'S') this.ham(h, 'harf'); }      // ne olduğunu duyamıyoruz: fabrika yazılımıysa harfi anlar, Mebo harfi atlar
     if (!g[0] && !g[1] && !degisti && ++this.bos >= 3) { this.istek = null; }
     if (g[0] || g[1]) this.bos = 0;
   }
 
   /* ---- arayüzün kullandığı komutlar ---- */
   kis(v) { const t = this.ayar.pil ? 150 : 255; return Math.max(-t, Math.min(t, v)); }   // pili koru
+  nazik() { return this.tur === 'mebo' && !(parseFloat(this.surum) >= 4.2); }
   hazir() { return !!this.hat && (this.tur === 'mebo' || this.tur === 'temel'); }
   sur(l, r) {
     if (!this.hazir() || this.kilit) return;
@@ -166,8 +190,8 @@ export class Robot {
   }
   dur() {                                          // normal duruş
     this.istek = null; this.gercek = [0, 0];
-    this.kuyruk = this.kuyruk.filter((k) => k.anahtar !== 'M' && k.anahtar !== 'D');
-    this.durTekrar = 3; this.ham('S', 'S');
+    this.kuyruk = this.kuyruk.filter((k) => k.anahtar !== 'M' && k.anahtar !== 'D' && k.anahtar !== 'harf' && k.anahtar !== 'M4');
+    this.durTekrar = 3; this.ham('S', 'S'); if (this.kor) this.d.mod = 0;
   }
   acilDur() {
     this.kilit = true; this.kilitAc = 0; this.istek = null; this.gercek = [0, 0];
@@ -176,7 +200,7 @@ export class Robot {
     this.haber('durum');
   }
   acilKaldir() { this.kilit = false; this.durTekrar = 0; if (this.tur === 'mebo') { this.kilitAc = Date.now(); this.komut('Z'); } this.haber('durum'); }
-  modBasla(m, guc) { if (this.tur !== 'mebo' || this.kilit) return; this.istek = null; this.durTekrar = 0; this.komut(`A,${m},${this.kis(guc)}`); }
+  modBasla(m, guc) { if (this.tur !== 'mebo' || this.kilit) return; this.istek = null; this.durTekrar = 0; this.komut(`A,${m},${this.kis(guc)}`); if (this.kor) this.d.mod = m; }
   tara(adim, ms, guc) { if (this.tur !== 'mebo' || this.kilit) return; this.istek = null; this.durTekrar = 0; this.komut(`Q,${adim},${ms},${guc}`); }
   sureli(l, r, ms) { if (this.tur !== 'mebo' || this.kilit) return; this.istek = null; this.durTekrar = 0; this.komut(`D,${this.kis(l)},${this.kis(r)},${ms}`); }
   korna(hz, ms) { if (this.tur === 'mebo') this.komut(`H,${hz},${ms}`); }

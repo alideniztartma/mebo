@@ -1,7 +1,7 @@
 // Gerçek robot yazılımını (WebAssembly'ye çevrilmiş .ino) sanal robotta dener.
 import { readFileSync } from 'node:fs';
 import { Dunya, cerceve, TOPLAM, pistUzaklik } from '../web/src/dunya.js';
-const modul = new WebAssembly.Module(readFileSync(new URL('../sim/robot.wasm', import.meta.url)));
+const modul = new WebAssembly.Module(readFileSync(new URL(process.env.ROBOT || '../sim/robot.wasm', import.meta.url)));
 let gecti = 0, kaldi = 0;
 const ok = (ad, s, bilgi = '') => { if (s) gecti++; else { kaldi++; } console.log((s ? '  ✓ ' : '  ✗ ') + ad + (bilgi !== '' ? '  (' + bilgi + ')' : '')); };
 function yeni(x, y, a) {

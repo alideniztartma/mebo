@@ -271,6 +271,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void yaz(final String metin) { ui.post(new Runnable() { @Override public void run() {
             if (hat != null && metin != null) hat.yaz(metin); else js("yazildi", "null");
         } }); }
+        @JavascriptInterface public void tazele() { ui.post(new Runnable() { @Override public void run() { if (hat != null) hat.tazele(); } }); }
         @JavascriptInterface public void kapat() { ui.post(new Runnable() { @Override public void run() {
             if (bekleyenIs == IS_BAGLAN) bekleyenIs = IS_YOK;
             hatKapat(false);

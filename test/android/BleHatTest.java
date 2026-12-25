@@ -46,6 +46,16 @@ public final class BleHatTest {
         bak("CCCD'siz modül", "[acildi]", t.olay.toString());
         t = new Duzen(); t.d.cccdDurum = -1; t.hat.ac(); t.ui.ilerlet(3000);
         bak("CCCD yanıtsız modül", "[acildi]", t.olay.toString());
+        t.olay.clear(); for (int i = 0; i < 6; i++) { t.hat.tazele(); t.hat.yaz("x" + i); t.ui.ilerlet(700); }
+        bak("CCCD yanıtsızken yazma sürer", "[x0, x1, x2, x3, x4, x5]", t.d.yazilan.toString());
+        t.d.yazilan.clear(); t = new Duzen(); t.d.cccdDurum = -1; t.hat.ac(); t.ui.ilerlet(3000);
+        t.hat.tazele(); t.hat.dur(); t.ui.ilerlet(30); bak("abonelik beklerken DUR hemen gider", "[S]", t.d.yazilan.toString());
+        t = new Duzen(); t.d.cccdHata = 2; t.hat.ac(); t.ui.ilerlet(1500);
+        bak("abonelik tutmazsa yeniden denenir", "[acildi] 3 true", t.olay + " " + t.d.cccdSay + " " + t.d.abone);
+        t = new Duzen(); t.d.cccdHata = 9; t.hat.ac(); t.ui.ilerlet(3000);
+        bak("abonelik hiç tutmasa da açılır", "[acildi] 3", t.olay + " " + t.d.cccdSay);
+        t = new Duzen().ac(); t.d.abone = false; t.hat.yaz("a"); t.hat.tazele(); t.hat.yaz("b"); t.ui.ilerlet(300);
+        bak("bağlıyken tazelenir, sıra bozulmaz", "true [a, b] 0", t.d.abone + " " + t.d.yazilan + " " + t.d.cakisma);
 
         t = new Duzen().ac();
         t.hat.yaz("12345678901234567890"); t.hat.yaz("b"); t.hat.yaz("c"); t.ui.ilerlet(200);

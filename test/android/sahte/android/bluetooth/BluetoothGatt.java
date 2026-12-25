@@ -10,8 +10,10 @@ public class BluetoothGatt {
     public boolean setCharacteristicNotification(BluetoothGattCharacteristic c, boolean b) { return true; }
     public int writeDescriptor(BluetoothGattDescriptor x, byte[] v) { x.deger = v; return writeDescriptor(x) ? 0 : 201; }
     public boolean writeDescriptor(final BluetoothGattDescriptor x) {
+        if (mesgul) { d.cakisma++; return false; }
+        d.cccdSay++; final int durum = d.cccdHata > 0 ? 133 : d.cccdDurum; if (d.cccdHata > 0) d.cccdHata--; else d.abone = true;
         if (d.cccdDurum < 0) return true;      // hiç yanıt vermeyen kopya
-        d.ui.postDelayed(new Runnable() { public void run() { geri.onDescriptorWrite(BluetoothGatt.this, x, d.cccdDurum); } }, 20); return true;
+        d.ui.postDelayed(new Runnable() { public void run() { geri.onDescriptorWrite(BluetoothGatt.this, x, durum); } }, 20); return true;
     }
     public int writeCharacteristic(BluetoothGattCharacteristic c, byte[] v, int t) { c.tur = t; c.deger = v; return writeCharacteristic(c) ? 0 : 201; }
     public boolean writeCharacteristic(final BluetoothGattCharacteristic c) {

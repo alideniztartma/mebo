@@ -23,9 +23,9 @@ export function sesOlayi(f) { yerel.ses = f; }
 export function tara(f) { yerel.tarama = f; android().tara(); }
 export function taramaBitir() { yerel.tarama = null; if (android()) android().taramaBitir(); }
 export class AndroidHat {
-  constructor(cihaz) { this.cihaz = cihaz; this.ad = cihaz.ad; }
+  constructor(cihaz) { this.cihaz = cihaz; this.ad = cihaz.ad; this.kimlik = cihaz.adres; }
   ac() {
-    yerel.aktif = this;
+    yerel.aktif = this; this.yenilenir = true;
     return new Promise((ok, hata) => { this._ok = ok; this._hata = hata; android().baglan(this.cihaz.adres); });
   }
   olay(tur, v) {
@@ -44,12 +44,13 @@ export class AndroidHat {
     if (!this.acik) return Promise.reject(new Error('kapalı'));
     return Promise.race([new Promise((r) => { this._y = r; android().yaz(s); }), bekle(400)]);
   }
+  tazele() { try { if (this.acik && android().tazele) android().tazele(); } catch (e) { /* eski köprü */ } }
   kapat() { if (yerel.aktif === this) { this.acik = false; yerel.aktif = null; android().kapat(); } }
 }
 
 /* ---- Tarayıcı ---- */
 export class WebHat {
-  constructor(cihaz) { this.cihaz = cihaz; }
+  constructor(cihaz) { this.cihaz = cihaz; this.kimlik = cihaz.id; }
   static async sec() {
     return navigator.bluetooth.requestDevice({
       filters: [{ services: [SERVIS[0]] }, ...['HM', 'MLT', 'BT', 'JDY', 'AT-09', 'CC41', 'MEB', 'Meb'].map((namePrefix) => ({ namePrefix }))],
@@ -57,7 +58,7 @@ export class WebHat {
     });
   }
   async ac() {
-    this.ad = this.cihaz.name || 'Robot';
+    this.ad = this.cihaz.name || 'Robot'; this.yenilenir = true;
     const kop = () => { this.cihaz.removeEventListener('gattserverdisconnected', kop); if (this.acik) { this.acik = false; if (this.onKop) this.onKop('uzak'); } };
     const gatt = await zamanAsimi(this.cihaz.gatt.connect(), 12000, 'zaman');
     let yaz, oku;
@@ -69,7 +70,7 @@ export class WebHat {
       if (oku && yaz) break;
     }
     if (!oku || !yaz) { gatt.disconnect(); throw new Error('servis'); }
-    this.yazan = yaz;
+    this.yazan = yaz; this.okunan = oku;
     oku.addEventListener('characteristicvaluechanged', (e) => {
       const v = e.target.value; let s = ''; for (let i = 0; i < v.byteLength; i++) s += String.fromCharCode(v.getUint8(i));
       if (this.onVeri) this.onVeri(s);
@@ -86,6 +87,7 @@ export class WebHat {
     else await y.writeValue(b);
     await bekle(8);                               // ucuz HM-10 kopyaları peş peşe pakette bayt kaçırabiliyor
   }
+  async tazele() { try { await this.okunan.startNotifications(); } catch (e) { /* hat meşgul, sonra yine denenir */ } }
   kapat() { this.acik = false; try { this.cihaz.gatt.disconnect(); } catch (e) { /* zaten kapalı */ } }
 }
 

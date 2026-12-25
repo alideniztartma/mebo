@@ -94,6 +94,8 @@ Sol üstteki bağlantı düğmesine dokun, uygulama tuttuğu günlükten tahmini
 
 ## Fabrika yazılımıyla uyum
 
+Robotta 4.1 yüklü kalabilir, uygulama onunla tam çalışır. Robottan hiç ses gelmezse uygulama önce veri aboneliğini tazeler, sonra bir kez yeniden bağlanır. Yine duyamazsa sürüş, korna ve DUR çalışmaya devam eder; sessizliği fabrika yazılımı saymaz.
+
 Uygulama eski `Robot_BluetoothKontrol.ino` ile de bağlanır. O zaman yalnız yön verir.
 
 > **Dikkat:** Eski yazılımda bağlantı koparsa robot **DURMAZ**. Gerekirse anahtarından kapat.
@@ -169,6 +171,8 @@ sh sim/derle.sh
 
 ```sh
 node test/yazilim.test.mjs
+node test/hat.test.mjs
+node test/surum41.test.mjs   # robotta 4.1 yüklüyken
 ```
 
 **Sanal Uno testi** (gcc-avr, avr-libc, arduino-core-avr ve simavr ister):
